@@ -1,0 +1,8 @@
+<resources>
+    <!--
+      Base platform theme. Colors/typography are driven by the Compose Material 3 theme
+      (see ui/theme), so this only needs to provide a no-action-bar window. Using a platform
+      theme avoids pulling in the Material Components (View) library.
+    -->
+    <style name="Theme.MoneyTracker" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

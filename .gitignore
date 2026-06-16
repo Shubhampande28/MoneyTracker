@@ -1,0 +1,30 @@
+# Built application files & build output
+*.apk
+*.aar
+*.ap_
+*.aab
+*.dex
+*.class
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Gradle
+.gradle/
+/local.properties
+
+# IntelliJ / Android Studio
+*.iml
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Keystores / signing (never commit secrets)
+*.jks
+*.keystore
+
+# Claude Code local settings (personal, not shared)
+.claude/settings.local.json

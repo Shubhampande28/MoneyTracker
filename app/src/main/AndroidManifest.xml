@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      PRIVACY BY ARCHITECTURE:
+      There is intentionally NO <uses-permission android:name="android.permission.INTERNET"/>
+      and NO ACCESS_NETWORK_STATE here. Without the INTERNET permission the OS will refuse
+      any socket/HTTP attempt, so the "no data leaves the device" claim is enforced by the
+      platform, not merely promised. Do not add network permissions to this app.
+
+      POST_NOTIFICATIONS is local-only: it lets the weekly spend-nudge WorkManager job show
+      an on-device notification. It does not grant any network access.
+    -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
+      WorkManager (used only for the on-device weekly spend nudge) transitively declares
+      ACCESS_NETWORK_STATE so it can support network-constrained jobs. We never use network
+      constraints, so we strip it here to keep the "no network" guarantee structurally true:
+      the shipped app holds neither INTERNET nor ACCESS_NETWORK_STATE.
+    -->
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
+
+    <application
+        android:name=".MoneyTrackerApp"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.MoneyTracker"
+        tools:targetApi="31">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:theme="@style/Theme.MoneyTracker">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+          FileProvider for sharing the exported CSV. grantUriPermissions lets the user's chosen
+          share target read the file; nothing is uploaded by the app itself.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!--
+          The NotificationListenerService. The system binds to it only after the user
+          explicitly grants "Notification access" in Settings. The
+          BIND_NOTIFICATION_LISTENER_SERVICE permission must be held BY THE SYSTEM to bind,
+          so it is declared on the service (android:permission), not as a uses-permission.
+        -->
+        <service
+            android:name=".service.TransactionNotificationListener"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+    </application>
+
+</manifest>
