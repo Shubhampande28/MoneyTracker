@@ -1,6 +1,7 @@
 package com.moneytracker.data.dao
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import com.moneytracker.data.entity.Direction
@@ -30,6 +31,16 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET category_id = :categoryId WHERE id = :id")
     suspend fun setCategory(id: Long, categoryId: Long?)
+
+    /** Apply a category to all (uncategorized) transactions of a given merchant. */
+    @Query("UPDATE transactions SET category_id = :categoryId WHERE counterparty = :merchant AND category_id IS NULL")
+    suspend fun setCategoryForMerchant(merchant: String, categoryId: Long)
+
+    @Query("UPDATE transactions SET counterparty = :name WHERE id = :id")
+    suspend fun setCounterparty(id: Long, name: String)
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     /** Sum of debits in a time window [start, end). */
     @Query(

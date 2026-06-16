@@ -13,4 +13,7 @@ data class Category(
 
     /** Emoji used as the category icon in the UI. */
     val icon: String,
+
+    /** ARGB accent color for the category (used for chips, donut slices, etc.). */
+    val color: Long = 0xFF8A7CFF,
 )

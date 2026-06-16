@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.MoneyRepository
 import com.moneytracker.data.entity.Category
+import com.moneytracker.data.entity.Direction
 import com.moneytracker.data.entity.TransactionEntity
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +21,22 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     val categories: StateFlow<List<Category>> =
         repo.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun assignCategory(transactionId: Long, categoryId: Long?) {
-        viewModelScope.launch { repo.setTransactionCategory(transactionId, categoryId) }
+    /** Assign a category and remember the merchant→category rule for future auto-tagging. */
+    fun categorize(txn: TransactionEntity, categoryId: Long?) {
+        viewModelScope.launch { repo.categorizeAndRemember(txn, categoryId) }
+    }
+
+    fun delete(id: Long) {
+        viewModelScope.launch { repo.deleteTransaction(id) }
+    }
+
+    fun rename(id: Long, name: String) {
+        viewModelScope.launch { repo.renameCounterparty(id, name) }
+    }
+
+    fun addManual(amount: Double, direction: Direction, merchant: String, categoryId: Long?) {
+        viewModelScope.launch {
+            repo.addManualTransaction(amount, direction, merchant, categoryId, System.currentTimeMillis())
+        }
     }
 }

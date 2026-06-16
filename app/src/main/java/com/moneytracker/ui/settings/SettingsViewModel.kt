@@ -6,6 +6,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.MoneyRepository
+import com.moneytracker.data.PreferencesRepository
+import com.moneytracker.data.ThemeMode
+import com.moneytracker.data.entity.Budget
+import com.moneytracker.data.entity.Category
 import com.moneytracker.data.entity.MonitoredAppEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,23 +24,45 @@ import java.time.format.DateTimeFormatter
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MoneyRepository(app)
+    private val prefs = PreferencesRepository(app)
 
     val monitoredApps: StateFlow<List<MonitoredAppEntity>> =
         repo.monitoredApps.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun setEnabled(packageName: String, enabled: Boolean) {
+    val categories: StateFlow<List<Category>> =
+        repo.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val themeMode: StateFlow<ThemeMode> =
+        prefs.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.DARK)
+
+    val appLockEnabled: StateFlow<Boolean> =
+        prefs.appLockEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    val budgets: StateFlow<List<Budget>> =
+        repo.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun setBudget(categoryId: Long, monthlyLimit: Double) =
+        viewModelScope.launch { repo.setBudget(categoryId, monthlyLimit) }
+
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
+    fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setAppLockEnabled(enabled) }
+
+    fun setEnabled(packageName: String, enabled: Boolean) =
         viewModelScope.launch { repo.setAppEnabled(packageName, enabled) }
-    }
 
-    fun clearAllData() {
-        viewModelScope.launch { repo.clearAllData() }
-    }
+    fun clearAllData() = viewModelScope.launch { repo.clearAllData() }
 
-    /**
-     * Writes all transactions to a CSV file in the app's cache and returns a shareable content
-     * Uri (via FileProvider). The file never leaves the device unless the user explicitly picks
-     * a share target — and even then it's the user's action, not the app phoning home.
-     */
+    /** Runs the merchant knowledge engine over uncategorized transactions; returns count via [onDone]. */
+    fun smartCategorize(onDone: (Int) -> Unit) =
+        viewModelScope.launch { onDone(repo.smartCategorizeUncategorized()) }
+
+    // ── Category management ───────────────────────────────────────────────────────────────
+    fun addCategory(name: String, icon: String, color: Long) =
+        viewModelScope.launch { repo.addCategory(Category(name = name, icon = icon, color = color)) }
+
+    fun updateCategory(category: Category) = viewModelScope.launch { repo.updateCategory(category) }
+    fun deleteCategory(category: Category) = viewModelScope.launch { repo.deleteCategory(category) }
+
     suspend fun exportCsv(): Uri = withContext(Dispatchers.IO) {
         val app = getApplication<Application>()
         val categories = repo.categoryList().associateBy { it.id }
@@ -63,7 +89,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
     }
 
-    /** Minimal RFC-4180 CSV escaping. */
     private fun csv(value: String): String =
         if (value.contains(',') || value.contains('"') || value.contains('\n')) {
             "\"" + value.replace("\"", "\"\"") + "\""

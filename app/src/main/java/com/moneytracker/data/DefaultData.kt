@@ -7,14 +7,14 @@ import com.moneytracker.data.entity.MonitoredAppEntity
 object DefaultData {
 
     val categories: List<Category> = listOf(
-        Category(name = "Food", icon = "🍔"),            // 🍔
-        Category(name = "Shopping", icon = "🛒"),        // 🛒
-        Category(name = "Transport", icon = "🚕"),       // 🚕
-        Category(name = "Bills & Utilities", icon = "💡"),// 💡
-        Category(name = "Entertainment", icon = "🎬"),   // 🎬
-        Category(name = "Transfers", icon = "🔄"),       // 🔄
-        Category(name = "Healthcare", icon = "🏥"),      // 🏥
-        Category(name = "Other", icon = "📌"),           // 📌
+        Category(name = "Food", icon = "🍔", color = 0xFFFF6B8A),
+        Category(name = "Shopping", icon = "🛒", color = 0xFF8A7CFF),
+        Category(name = "Transport", icon = "🚕", color = 0xFFE9C46A),
+        Category(name = "Bills & Utilities", icon = "💡", color = 0xFF5AC8FA),
+        Category(name = "Entertainment", icon = "🎬", color = 0xFFB388FF),
+        Category(name = "Transfers", icon = "🔄", color = 0xFF53E0A3),
+        Category(name = "Healthcare", icon = "🏥", color = 0xFF7DD3C0),
+        Category(name = "Other", icon = "📌", color = 0xFF9D9AB8),
     )
 
     /**

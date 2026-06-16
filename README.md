@@ -17,24 +17,40 @@ ever leaving the device**.
    - **OTP / verification messages are detected and discarded** — never parsed, never stored.
    - Notifications that don't match a known template are kept in a **Review** queue (never silently
      dropped) so they can be added manually and used to improve the parser.
-3. Everything is stored locally in a **Room** database.
+3. A built-in **`MerchantCategorizer`** knowledge engine auto-assigns a category from the merchant
+   name (Uber → Transport, Zomato → Food, Netflix → Entertainment, …). User-set rules win over it.
+4. Everything is stored locally in a **Room** database.
 
 ## Features
 
-- **Home** — transactions grouped by day; red debits / green credits; tap to assign a category.
-- **Insights** — this-week-vs-last-week spend, Top-5 merchants this month, and a month-over-month
-  category breakdown. Charts drawn with **Compose Canvas** (no heavy chart library).
+- **Splash** — a brief branded intro (animated ₹ coin + floating money emojis) on launch.
+- **Home** — gradient "spent this month" hero with month switcher + animated count-up; transactions
+  grouped by day with gradient avatars; **search + Debit/Credit filters**; **swipe** a row to delete
+  or categorize; tap a row for a **detail sheet** (full info, edit name, change category, delete);
+  a **＋ FAB** to add cash / missed payments manually.
+- **Insights** — a **smart-nudges** feed (budget alerts, week-over-week, top category, biggest spend,
+  new merchant), animated **sparkline** + **daily-spend bars** + a draw-in **donut** with center total,
+  **Budgets** progress, detected **Subscriptions** (₹/month), and Top merchants. Tap to drill into any
+  category/merchant. All charts are **Compose Canvas** (no chart library).
 - **Review** — manually categorize/convert or dismiss notifications the parser couldn't read.
-- **Settings** — per-app monitoring toggles, **CSV export** (local file + share intent), and
-  **clear all data**.
+- **Settings** — Light/Dark/System theme, **biometric app lock**, per-app monitoring toggles,
+  custom **categories** (emoji + color), **monthly budgets**, **CSV export** (share intent),
+  smart-categorize backfill, capture-health guidance, and clear-all-data.
+- **Auto-categorization** — remembers merchant→category and applies the knowledge engine on capture.
 - **Weekly nudge** — an on-device `WorkManager` job that posts a local "you spent ₹X this week"
   notification, computed entirely from local data.
 
+## Privacy & on-device intelligence
+
+Everything "smart" is computed locally and is unit-tested pure-Kotlin: the parser, the merchant
+knowledge engine, the **subscription detector** (recurring-charge heuristic), and the **nudge engine**.
+No data, not even aggregates, leaves the device.
+
 ## Tech stack
 
-- Kotlin · Jetpack Compose · Material 3
-- Room (local persistence) · WorkManager (weekly nudge)
-- `NotificationListenerService` for capture
+- Kotlin · Jetpack Compose · Material 3 (custom dark + light theme, gradients, animations)
+- Room (local persistence) · DataStore (theme / lock prefs) · WorkManager (weekly nudge)
+- AndroidX Biometric (app lock) · `NotificationListenerService` for capture
 - `minSdk 26`, `targetSdk 35`
 
 ## Building & running
@@ -56,16 +72,30 @@ or receive a UPI payment.
 - `POST_NOTIFICATIONS` — local only, for the weekly spend nudge.
 - **No internet / network permissions.**
 
+> ⚠️ **Capture depends on notifications.** A payment is only seen if its app posts a notification.
+> Keep transaction notifications **on** for your payment apps (silent is fine). If an app never
+> notifies (some banks only send SMS), add those payments with the **＋** button. Home shows a quiet
+> banner if nothing's been captured for several days.
+
 ## Project layout
 
 ```
 app/src/main/java/com/moneytracker/
-  service/   NotificationListenerService — capture
-  parser/    TransactionParser + ParseResult (pure Kotlin, unit-tested)
-  data/      Room entities, DAOs, database, repository, time-window helpers
-  ui/        Compose screens (home, insights, review, settings) + onboarding + theme
-  work/      SpendNudgeWorker (weekly on-device notification)
-app/src/test/java/com/moneytracker/parser/  TransactionParserTest
+  service/    NotificationListenerService — capture
+  parser/     TransactionParser, ParseResult, MerchantCategorizer (pure Kotlin, unit-tested)
+  analysis/   SubscriptionDetector, NudgeEngine (pure Kotlin, unit-tested)
+  data/       Room entities, DAOs, database, repository, PreferencesRepository (DataStore)
+  ui/         Compose screens (home, insights, review, settings) + onboarding + splash + theme
+  work/       SpendNudgeWorker (weekly on-device notification)
+app/src/test/java/com/moneytracker/  parser/ + analysis/ unit tests (33 tests)
+```
+
+## Release builds
+
+A signing keystore + `keystore.properties` (both git-ignored) drive the release config:
+
+```bash
+./gradlew assembleRelease   # -> app/build/outputs/apk/release/app-release.apk (signed)
 ```
 
 ## Note on the debug test hook

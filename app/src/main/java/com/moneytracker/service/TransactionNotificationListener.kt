@@ -9,6 +9,7 @@ import com.moneytracker.data.AppDatabase
 import com.moneytracker.data.DefaultData
 import com.moneytracker.data.entity.TransactionEntity
 import com.moneytracker.data.entity.UnparsedNotification
+import com.moneytracker.parser.MerchantCategorizer
 import com.moneytracker.parser.ParseResult
 import com.moneytracker.parser.TransactionParser
 import kotlinx.coroutines.CoroutineScope
@@ -76,11 +77,17 @@ class TransactionNotificationListener : NotificationListenerService() {
 
                 is ParseResult.Parsed -> {
                     val t = result.transaction
+                    // Auto-categorize: a user's remembered rule wins; otherwise fall back to the
+                    // built-in merchant knowledge engine (Uber→Transport, Zomato→Food, …).
+                    val autoCategory = db.merchantRuleDao().categoryFor(t.counterparty)
+                        ?: MerchantCategorizer.categoryNameFor(t.counterparty)
+                            ?.let { db.categoryDao().idByName(it) }
                     db.transactionDao().insert(
                         TransactionEntity(
                             amount = t.amount,
                             direction = t.direction,
                             counterparty = t.counterparty,
+                            categoryId = autoCategory,
                             sourceApp = packageName,
                             accountHint = t.accountHint,
                             timestamp = postTime,

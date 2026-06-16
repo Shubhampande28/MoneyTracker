@@ -25,6 +25,7 @@ Thumbs.db
 # Keystores / signing (never commit secrets)
 *.jks
 *.keystore
+keystore.properties
 
 # Claude Code local settings (personal, not shared)
 .claude/settings.local.json

@@ -3,11 +3,14 @@ package com.moneytracker.data
 import android.content.Context
 import com.moneytracker.data.dao.CategoryTotal
 import com.moneytracker.data.dao.CounterpartyTotal
+import com.moneytracker.data.entity.Budget
 import com.moneytracker.data.entity.Category
 import com.moneytracker.data.entity.Direction
+import com.moneytracker.data.entity.MerchantRule
 import com.moneytracker.data.entity.MonitoredAppEntity
 import com.moneytracker.data.entity.TransactionEntity
 import com.moneytracker.data.entity.UnparsedNotification
+import com.moneytracker.parser.MerchantCategorizer
 import kotlinx.coroutines.flow.Flow
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -30,11 +33,79 @@ class MoneyRepository(private val db: AppDatabase) {
 
     suspend fun addTransaction(t: TransactionEntity) = db.transactionDao().insert(t)
 
+    /** Add a transaction the user entered by hand (cash, or a payment the listener missed). */
+    suspend fun addManualTransaction(
+        amount: Double,
+        direction: Direction,
+        merchant: String,
+        categoryId: Long?,
+        timestamp: Long,
+    ) = db.transactionDao().insert(
+        TransactionEntity(
+            amount = amount,
+            direction = direction,
+            counterparty = merchant.ifBlank { "Unknown" },
+            categoryId = categoryId,
+            sourceApp = "manual",
+            accountHint = null,
+            timestamp = timestamp,
+            rawNotificationText = "Added manually",
+        )
+    )
+
     suspend fun allTransactions(): List<TransactionEntity> = db.transactionDao().getAll()
+
+    suspend fun deleteTransaction(id: Long) = db.transactionDao().deleteById(id)
+
+    suspend fun renameCounterparty(id: Long, name: String) =
+        db.transactionDao().setCounterparty(id, name)
+
+    /**
+     * Assign a category to a transaction AND remember the rule so the same merchant is
+     * auto-categorized in future. Also back-fills other uncategorized rows of that merchant.
+     * Passing [remember] = false (e.g. "Clear category") just updates the one row.
+     */
+    suspend fun categorizeAndRemember(transaction: TransactionEntity, categoryId: Long?, remember: Boolean = true) {
+        db.transactionDao().setCategory(transaction.id, categoryId)
+        val merchant = transaction.counterparty
+        if (categoryId == null || !remember || merchant.isBlank() || merchant == "Unknown") return
+        db.merchantRuleDao().upsert(MerchantRule(merchant, categoryId))
+        db.transactionDao().setCategoryForMerchant(merchant, categoryId)
+    }
+
+    /** Category id remembered for a merchant, if any (used on capture). */
+    suspend fun ruleCategoryFor(merchant: String): Long? = db.merchantRuleDao().categoryFor(merchant)
+
+    /**
+     * Run the built-in merchant knowledge engine over every still-uncategorized transaction.
+     * Returns how many were newly categorized.
+     */
+    suspend fun smartCategorizeUncategorized(): Int {
+        val byName = db.categoryDao().getAll().associateBy { it.name }
+        var count = 0
+        db.transactionDao().getAll().filter { it.categoryId == null }.forEach { t ->
+            val name = MerchantCategorizer.categoryNameFor(t.counterparty) ?: return@forEach
+            val id = byName[name]?.id ?: return@forEach
+            db.transactionDao().setCategory(t.id, id)
+            count++
+        }
+        return count
+    }
 
     // ── Categories ────────────────────────────────────────────────────────────────────────
     val categories: Flow<List<Category>> = db.categoryDao().observeAll()
     suspend fun categoryList(): List<Category> = db.categoryDao().getAll()
+    suspend fun addCategory(category: Category): Long = db.categoryDao().insert(category)
+    suspend fun updateCategory(category: Category) = db.categoryDao().update(category)
+    suspend fun deleteCategory(category: Category) = db.categoryDao().delete(category)
+
+    // ── Budgets ───────────────────────────────────────────────────────────────────────────
+    val budgets: Flow<List<Budget>> = db.budgetDao().observeAll()
+    suspend fun budgetList(): List<Budget> = db.budgetDao().getAll()
+    suspend fun setBudget(categoryId: Long, monthlyLimit: Double) {
+        if (monthlyLimit > 0) db.budgetDao().upsert(Budget(categoryId, monthlyLimit))
+        else db.budgetDao().delete(categoryId)
+    }
 
     // ── Unparsed ──────────────────────────────────────────────────────────────────────────
     val unparsed: Flow<List<UnparsedNotification>> = db.unparsedNotificationDao().observeActive()
