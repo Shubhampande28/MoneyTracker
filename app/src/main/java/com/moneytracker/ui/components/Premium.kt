@@ -18,54 +18,58 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.moneytracker.ui.theme.Hairline
+import com.moneytracker.ui.theme.GlassSheen
+import com.moneytracker.ui.theme.HeroBrush
+import com.moneytracker.ui.theme.avatarBrush
 
-/** A glassy elevated card: dark surface, large radius, hairline border. */
+/** Glassmorphism card: translucent raised surface, hairline edge, soft depth, 24px radius. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     padding: Dp = 18.dp,
+    radius: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(radius),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 10.dp,
     ) {
-        Column(Modifier.padding(padding), content = content)
+        Box(Modifier.background(GlassSheen)) {
+            Column(Modifier.padding(padding), content = content)
+        }
     }
 }
 
-/** Gradient circular avatar with an emoji or initial inside. */
+/** Vivid gradient avatar with an emoji or initial. */
 @Composable
 fun GradientAvatar(symbol: String, seed: Int, size: Dp = 44.dp) {
     Box(
-        Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(com.moneytracker.ui.theme.avatarBrush(seed)),
+        Modifier.size(size).clip(CircleShape).background(avatarBrush(seed)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(symbol, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
     }
 }
 
-/** Full-bleed gradient hero container. */
+/** Full-bleed gradient hero container (the Home spend card). */
 @Composable
 fun GradientHero(
-    brush: Brush,
     modifier: Modifier = Modifier,
+    brush: Brush = HeroBrush,
+    radius: Dp = 28.dp,
+    padding: Dp = 22.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(28.dp))
-            .background(brush),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(22.dp), content = content)
+    Box(modifier.clip(RoundedCornerShape(radius)).background(brush)) {
+        Box(Modifier.fillMaxWidth().background(GlassSheen)) {
+            Column(Modifier.fillMaxWidth().padding(padding), content = content)
+        }
     }
 }

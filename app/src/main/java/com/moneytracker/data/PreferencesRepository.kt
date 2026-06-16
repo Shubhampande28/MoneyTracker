@@ -19,8 +19,8 @@ class PreferencesRepository(private val context: Context) {
     private val lockKey = booleanPreferencesKey("app_lock_enabled")
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
-        runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.DARK.name) }
-            .getOrDefault(ThemeMode.DARK)
+        runCatching { ThemeMode.valueOf(prefs[themeKey] ?: ThemeMode.LIGHT.name) }
+            .getOrDefault(ThemeMode.LIGHT)
     }
 
     val appLockEnabled: Flow<Boolean> = context.dataStore.data.map { it[lockKey] ?: false }

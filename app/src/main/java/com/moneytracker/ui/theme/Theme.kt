@@ -1,11 +1,9 @@
 package com.moneytracker.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -13,76 +11,49 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.moneytracker.data.ThemeMode
 
-/** Debit/credit accent colors that adapt to light vs dark for legibility. */
+/** Expense/income accent colors (FlowMoney is dark-first, single set). */
 data class DirectionColors(val debit: Color, val credit: Color)
 
-val LocalDirectionColors = staticCompositionLocalOf { DirectionColors(DebitRed, CreditGreen) }
+val LocalDirectionColors = staticCompositionLocalOf { DirectionColors(FlowExpense, FlowIncome) }
 
-/** Convenience accessor: `MoneyTheme.direction.debit` etc. */
 object MoneyTheme {
     val direction: DirectionColors
         @Composable get() = LocalDirectionColors.current
 }
 
-private val DarkColors = darkColorScheme(
-    primary = Violet,
-    onPrimary = Ink,
-    secondary = Lime,
-    onSecondary = Ink,
-    tertiary = Gold,
-    background = Ink,
-    onBackground = TextPrimary,
-    surface = InkElevated,
-    onSurface = TextPrimary,
-    surfaceVariant = InkVariant,
-    onSurfaceVariant = TextSecondary,
-    outline = Hairline,
-    error = DebitRed,
-)
-
-private val LightColors = lightColorScheme(
-    primary = VioletDeep,
+private val FlowColors = darkColorScheme(
+    primary = FlowPrimary,
     onPrimary = Color.White,
-    secondary = Color(0xFF6B7F1E),
-    onSecondary = Color.White,
-    tertiary = Gold,
-    background = Paper,
-    onBackground = TextPrimaryLight,
-    surface = PaperElevated,
-    onSurface = TextPrimaryLight,
-    surfaceVariant = PaperVariant,
-    onSurfaceVariant = TextSecondaryLight,
-    outline = HairlineLight,
-    error = DebitRedLight,
+    secondary = FlowIncome,
+    onSecondary = Color(0xFF062B25),
+    tertiary = FlowWarning,
+    background = FlowBg,
+    onBackground = FlowText,
+    surface = FlowSurface,
+    onSurface = FlowText,
+    surfaceVariant = FlowSurfaceHi,
+    onSurfaceVariant = FlowTextDim,
+    outline = FlowHairline,
+    outlineVariant = FlowHairline,
+    error = FlowExpense,
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
     medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(34.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable
 fun MoneyTrackerTheme(
-    themeMode: ThemeMode = ThemeMode.DARK,
+    themeMode: ThemeMode = ThemeMode.DARK, // FlowMoney is dark-first
     content: @Composable () -> Unit,
 ) {
-    val dark = when (themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
-    val colors = if (dark) DarkColors else LightColors
-    val direction = if (dark) {
-        DirectionColors(DebitRed, CreditGreen)
-    } else {
-        DirectionColors(DebitRedLight, CreditGreenLight)
-    }
-    CompositionLocalProvider(LocalDirectionColors provides direction) {
+    CompositionLocalProvider(LocalDirectionColors provides DirectionColors(FlowExpense, FlowIncome)) {
         MaterialTheme(
-            colorScheme = colors,
+            colorScheme = FlowColors,
             typography = AppTypography,
             shapes = AppShapes,
             content = content,

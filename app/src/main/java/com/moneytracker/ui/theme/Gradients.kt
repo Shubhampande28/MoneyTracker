@@ -4,30 +4,27 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-/** Diagonal violet→indigo gradient used for hero/balance cards. */
+/** Electric-violet hero gradient used on the Home spend card. */
 val HeroBrush: Brush = Brush.linearGradient(
-    colors = listOf(GradientStart, GradientMid, GradientEnd),
+    colors = listOf(GradA, GradB, GradC),
     start = Offset(0f, 0f),
-    end = Offset(900f, 1100f),
+    end = Offset(1000f, 760f),
 )
 
-/** Subtle top-to-bottom darkening overlay so text stays legible on gradients. */
-val ScrimBrush: Brush = Brush.verticalGradient(
-    colors = listOf(Color.Transparent, Color(0x33000000)),
+/** Subtle top sheen for glass surfaces. */
+val GlassSheen: Brush = Brush.verticalGradient(
+    colors = listOf(Color(0x14FFFFFF), Color(0x00FFFFFF)),
 )
 
-/** Soft accent gradient for the lime "good news" highlights. */
-val LimeBrush: Brush = Brush.linearGradient(listOf(Lime, Color(0xFF9FE65A)))
-
+/** A deterministic 2-stop gradient for an avatar, seeded by the merchant. */
 fun avatarBrush(seed: Int): Brush {
-    val palettes = listOf(
-        listOf(Color(0xFF7C5CFF), Color(0xFF3B2FB0)),
-        listOf(Color(0xFF53E0A3), Color(0xFF1E7F5C)),
-        listOf(Color(0xFFFF6B8A), Color(0xFFB03052)),
-        listOf(Color(0xFFE9C46A), Color(0xFFB07D29)),
-        listOf(Color(0xFF5AC8FA), Color(0xFF2A6FB0)),
-        listOf(Color(0xFFD8FF6B), Color(0xFF8FB52E)),
+    val pairs = listOf(
+        listOf(Color(0xFF6C5CE7), Color(0xFF8B5CF6)),
+        listOf(Color(0xFF00BFA5), Color(0xFF22D3EE)),
+        listOf(Color(0xFFFFB300), Color(0xFFFF7A45)),
+        listOf(Color(0xFFFF5252), Color(0xFFEC4899)),
+        listOf(Color(0xFF34D399), Color(0xFF00BFA5)),
+        listOf(Color(0xFFA78BFA), Color(0xFF6C5CE7)),
     )
-    val p = palettes[Math.floorMod(seed, palettes.size)]
-    return Brush.linearGradient(p)
+    return Brush.linearGradient(pairs[Math.floorMod(seed, pairs.size)])
 }
