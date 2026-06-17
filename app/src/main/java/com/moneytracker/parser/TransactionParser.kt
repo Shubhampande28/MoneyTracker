@@ -54,8 +54,8 @@ object TransactionParser {
         }
 
         // 3) Direction.
-        val direction = extractDirection(combined)
-            ?: extractCommerceDirection(packageName, combined, amount)
+        val direction = extractCommerceDirection(packageName, combined, amount)
+            ?: extractDirection(combined)
             ?: return ParseResult.Unparsed("direction (debit/credit) not recognized")
 
         // 4) Counterparty + account hint (best effort).
@@ -90,9 +90,9 @@ object TransactionParser {
 
     // ── Amount ────────────────────────────────────────────────────────────────────────────
 
-    // ₹ / Rs / Rs. / INR followed by an Indian-formatted number (commas, optional paise).
+    // Rupee symbol / mojibake rupee / Rs / Rs. / INR followed by an Indian-formatted number.
     private val amountRegex = Regex(
-        """(?:₹|rs\.?|inr)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
+        """(?:₹|â‚¹|rs\.?|inr)\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -124,17 +124,24 @@ object TransactionParser {
     }
 
     private val commercePositiveEvidenceRegex = Regex(
-        """\b(order placed|order confirmed|order successful|booking confirmed|ticket booked|trip completed|ride completed|payment successful|payment completed|paid successfully|paid rs|paid inr|paid â‚¹|charged rs|charged inr|charged â‚¹|purchase successful|grand total|order total|invoice generated)\b""",
+        """\b(order placed|order has been placed|order successfully placed|order confirmed|order successful|booking confirmed|ticket booked|trip completed|ride completed|payment successful|payment completed|payment received by|paid successfully|you paid|paid rs|paid inr|paid ₹|paid â‚¹|charged rs|charged inr|charged ₹|charged â‚¹|purchase confirmed|purchase successful|total fare|fare paid|grand total|order total|invoice generated|bill paid)\b""",
         RegexOption.IGNORE_CASE,
     )
 
     private val commerceNegativeEvidenceRegex = Regex(
-        """\b(refund|refunded|cashback|coupon|promo|offer|discount|save|starting at|starts at|from rs|from inr|from â‚¹|under rs|under inr|under â‚¹|up to|upto|cancelled|canceled|failed|declined|reversed|wallet balance|balance|cod|cash on delivery|pay on delivery|pay later|payment pending|complete payment|awaiting payment)\b""",
+        """\b(refund|refunded|cashback|coupon|promo|offer|discount|save|deal|starting at|starts at|from rs|from inr|from ₹|from â‚¹|under rs|under inr|under ₹|under â‚¹|up to|upto|cancelled|canceled|failed|declined|reversed|wallet balance|balance|cod|cash on delivery|pay on delivery|pay later|payment pending|complete payment|awaiting payment|pay now|retry payment|payment request|prepaid balance)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val trackingOnlyCommerceRegex = Regex(
+        """\b(preparing your order|on the way|arriving in|out for delivery|delivery partner|will be delivered|has been shipped|shipped|packed|picked up|driver assigned|captain assigned|ride arriving|reached pickup|reached destination)\b""",
         RegexOption.IGNORE_CASE,
     )
 
     private fun isBlockedCommerceNotification(packageName: String, text: String): Boolean =
-        merchantForPackage(packageName) != null && commerceNegativeEvidenceRegex.containsMatchIn(text)
+        merchantForPackage(packageName) != null &&
+            (commerceNegativeEvidenceRegex.containsMatchIn(text) ||
+                (trackingOnlyCommerceRegex.containsMatchIn(text) && !commercePositiveEvidenceRegex.containsMatchIn(text)))
 
     private fun extractCommerceDirection(packageName: String, text: String, amount: Double): Direction? =
         if (

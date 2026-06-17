@@ -214,4 +214,52 @@ class TransactionParserTest {
         )
         assertTrue(result is ParseResult.Unparsed)
     }
+
+    @Test
+    fun zomato_tracking_status_with_amount_is_not_added() {
+        val result = TransactionParser.parse(
+            "com.application.zomato",
+            "Preparing your order",
+            "On time. Arriving in 17 minutes. Bill total Rs 428.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
+
+    @Test
+    fun flipkart_purchase_confirmed_is_debit() {
+        val result = TransactionParser.parse(
+            "com.flipkart.android",
+            "Order confirmed",
+            "Payment received by Flipkart. Purchase confirmed. Order total ₹2,059.",
+        )
+        assertTrue("expected Parsed but got $result", result is ParseResult.Parsed)
+        val t = (result as ParseResult.Parsed).transaction
+        assertEquals(2059.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+        assertEquals("Flipkart", t.counterparty)
+    }
+
+    @Test
+    fun uber_paid_ride_is_debit() {
+        val result = TransactionParser.parse(
+            "com.ubercab",
+            "UberRide",
+            "You paid ₹132 for your trip.",
+        )
+        assertTrue("expected Parsed but got $result", result is ParseResult.Parsed)
+        val t = (result as ParseResult.Parsed).transaction
+        assertEquals(132.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+        assertEquals("Uber", t.counterparty)
+    }
+
+    @Test
+    fun uber_payment_request_is_not_added() {
+        val result = TransactionParser.parse(
+            "com.ubercab",
+            "Payment request",
+            "Pay now ₹132 to complete your trip payment.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
 }
