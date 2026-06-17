@@ -80,7 +80,7 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val prefs = PreferencesRepository(applicationContext)
         setContent {
-            val themeMode by prefs.themeMode.collectAsState(initial = ThemeMode.LIGHT)
+            val themeMode by prefs.themeMode.collectAsState(initial = ThemeMode.DARK)
             val lockEnabled by prefs.appLockEnabled.collectAsState(initial = false)
             MoneyTrackerTheme(themeMode) {
                 var ready by remember { mutableStateOf(false) }
@@ -100,7 +100,7 @@ private fun isNotificationAccessGranted(context: Context): Boolean =
 private fun AppRoot(activity: FragmentActivity, lockEnabled: Boolean) {
     val context = LocalContext.current
 
-    // App lock gate
+    // ── App lock gate ──────────────────────────────────────────────────────────────────
     var unlocked by remember { mutableStateOf(!lockEnabled) }
     // Lock state must follow the preference (e.g. just turned on in Settings).
     LaunchedEffect(lockEnabled) { if (!lockEnabled) unlocked = true }
@@ -119,7 +119,7 @@ private fun AppRoot(activity: FragmentActivity, lockEnabled: Boolean) {
         return
     }
 
-    // Onboarding gate
+    // ── Onboarding gate ────────────────────────────────────────────────────────────────
     var hasAccess by remember { mutableStateOf(isNotificationAccessGranted(context)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -150,7 +150,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Locked", fontSize = 56.sp)
+        Text("🔒", fontSize = 56.sp)
         Spacer(Modifier.height(16.dp))
         Text("MoneyTracker is locked", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))

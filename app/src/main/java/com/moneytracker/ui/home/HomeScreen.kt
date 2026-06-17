@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -29,7 +27,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,11 +57,13 @@ import com.moneytracker.data.entity.TransactionEntity
 import com.moneytracker.ui.components.AddTransactionSheet
 import com.moneytracker.ui.components.GlassCard
 import com.moneytracker.ui.components.GradientAvatar
+import com.moneytracker.ui.components.GradientHero
 import com.moneytracker.ui.components.TransactionDetailSheet
 import com.moneytracker.ui.dayHeader
 import com.moneytracker.ui.epochToLocalDate
 import com.moneytracker.ui.epochToTime
 import com.moneytracker.ui.formatRupees
+import com.moneytracker.ui.theme.HeroBrush
 import com.moneytracker.ui.theme.MoneyTheme
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -85,6 +84,7 @@ fun HomeScreen(modifier: Modifier = Modifier, vm: HomeViewModel = viewModel()) {
     var showAdd by remember { mutableStateOf(false) }
     var bannerDismissed by remember { mutableStateOf(false) }
 
+    // Quiet-capture detection: there is history, but nothing in the last few days.
     val lastCapture = transactions.maxOfOrNull { it.timestamp }
     val quiet = !bannerDismissed && lastCapture != null &&
         (System.currentTimeMillis() - lastCapture) > 5L * 24 * 60 * 60 * 1000
@@ -110,23 +110,25 @@ fun HomeScreen(modifier: Modifier = Modifier, vm: HomeViewModel = viewModel()) {
     Box(modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "hero") {
-                AiryHero(month, monthSpend, monthReceived, { month = month.minusMonths(1) }, { month = month.plusMonths(1) })
-                Spacer(Modifier.height(18.dp))
-                SearchField(query) { query = it }
-                Spacer(Modifier.height(12.dp))
-                Filters(filter) { filter = it }
+                SpendHero(month, monthSpend, monthReceived, onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) })
                 Spacer(Modifier.height(8.dp))
+                SearchAndFilters(query, { query = it }, filter, { filter = it })
             }
 
-            if (quiet) item(key = "quiet") { Spacer(Modifier.height(8.dp)); QuietBanner { bannerDismissed = true } }
+            if (quiet) {
+                item(key = "quiet") { QuietBanner(onDismiss = { bannerDismissed = true }) }
+            }
 
-            if (visible.isEmpty()) item(key = "empty") { EmptyState(query.isNotBlank() || filter != TxnFilter.ALL) }
+            if (visible.isEmpty()) {
+                item(key = "empty") { EmptyState(query.isNotBlank() || filter != TxnFilter.ALL) }
+            }
 
             grouped.forEach { (date, dayTxns) ->
-                item(key = "h-$date") { SectionLabel(dayHeader(date)) }
+                item(key = "header-$date") { SectionLabel(dayHeader(date)) }
                 items(dayTxns, key = { it.id }) { txn ->
                     Box(Modifier.animateItem()) {
                         SwipeRow(
@@ -144,14 +146,23 @@ fun HomeScreen(modifier: Modifier = Modifier, vm: HomeViewModel = viewModel()) {
         ExtendedFloatingActionButton(
             onClick = { showAdd = true },
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text("Add", fontWeight = FontWeight.SemiBold) },
+            text = { Text("Add") },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
         )
     }
 
+    if (showAdd) {
+        AddTransactionSheet(
+            categories = categories,
+            onAdd = { amount, dir, merchant, catId -> vm.addManual(amount, dir, merchant, catId); showAdd = false },
+            onDismiss = { showAdd = false },
+        )
+    }
+
     detailFor?.let { txn ->
+        // Use the freshest copy from the list so edits reflect immediately.
         val live = transactions.firstOrNull { it.id == txn.id } ?: txn
         TransactionDetailSheet(
             txn = live,
@@ -163,68 +174,52 @@ fun HomeScreen(modifier: Modifier = Modifier, vm: HomeViewModel = viewModel()) {
             onDismiss = { detailFor = null },
         )
     }
-    if (showAdd) {
-        AddTransactionSheet(
-            categories = categories,
-            onAdd = { amount, dir, merchant, catId -> vm.addManual(amount, dir, merchant, catId); showAdd = false },
-            onDismiss = { showAdd = false },
-        )
-    }
 }
 
 @Composable
-private fun AiryHero(month: YearMonth, spend: Double, received: Double, onPrev: () -> Unit, onNext: () -> Unit) {
-    val animated by animateFloatAsState(spend.toFloat(), tween(650), label = "spend")
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+private fun SpendHero(month: YearMonth, monthSpend: Double, received: Double, onPrev: () -> Unit, onNext: () -> Unit) {
+    val animated by animateFloatAsState(targetValue = monthSpend.toFloat(), animationSpec = tween(700), label = "spend")
+    GradientHero(brush = HeroBrush, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("SPENT · ${month.format(monthFmt).uppercase()}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
+            Row {
+                IconButton(onClick = onPrev) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = Color.White) }
+                IconButton(onClick = onNext) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = Color.White) }
+            }
+        }
+        Text(formatRupees(animated.toDouble()), style = MaterialTheme.typography.displayMedium, color = Color.White)
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Spent in ${month.format(monthFmt)}".uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-            IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(formatRupees(animated.toDouble()), style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onBackground)
-        if (received > 0) {
-            Spacer(Modifier.height(6.dp))
-            Text("Received ${formatRupees(received)}", style = MaterialTheme.typography.bodyMedium, color = MoneyTheme.direction.credit)
+            Text("↓ received  ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
+            Text(formatRupees(received), style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
     }
 }
 
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
+private fun SearchAndFilters(query: String, onQuery: (String) -> Unit, filter: TxnFilter, onFilter: (TxnFilter) -> Unit) {
     TextField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        placeholder = { Text("Search merchant") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         singleLine = true,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
         ),
         modifier = Modifier.fillMaxWidth(),
     )
-}
-
-@Composable
-private fun Filters(filter: TxnFilter, onFilter: (TxnFilter) -> Unit) {
+    Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TxnFilter.entries.forEach { f ->
-            val label = f.name.lowercase().replaceFirstChar { it.uppercase() }
             FilterChip(
                 selected = filter == f,
                 onClick = { onFilter(f) },
-                label = { Text(label) },
-                shape = RoundedCornerShape(50),
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+                label = { Text(f.name.lowercase().replaceFirstChar { it.uppercase() }) },
             )
         }
     }
@@ -234,14 +229,20 @@ private fun Filters(filter: TxnFilter, onFilter: (TxnFilter) -> Unit) {
 private fun SectionLabel(title: String) {
     Text(
         title.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
+        style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = 6.dp, top = 12.dp, bottom = 2.dp),
     )
 }
 
 @Composable
-private fun SwipeRow(txn: TransactionEntity, category: Category?, onClick: () -> Unit, onDelete: () -> Unit, onQuickCategorize: () -> Unit) {
+private fun SwipeRow(
+    txn: TransactionEntity,
+    category: Category?,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onQuickCategorize: () -> Unit,
+) {
     val state = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
@@ -251,7 +252,10 @@ private fun SwipeRow(txn: TransactionEntity, category: Category?, onClick: () ->
             }
         },
     )
-    SwipeToDismissBox(state = state, backgroundContent = { SwipeBg(state.dismissDirection) }) {
+    SwipeToDismissBox(
+        state = state,
+        backgroundContent = { SwipeBackground(state.dismissDirection) },
+    ) {
         Box(Modifier.background(MaterialTheme.colorScheme.background)) {
             TransactionRow(txn, category, onClick)
         }
@@ -259,31 +263,34 @@ private fun SwipeRow(txn: TransactionEntity, category: Category?, onClick: () ->
 }
 
 @Composable
-private fun SwipeBg(direction: SwipeToDismissBoxValue) {
+private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
     val (color, text, align) = when (direction) {
-        SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.error, "Delete", Alignment.CenterEnd)
+        SwipeToDismissBoxValue.EndToStart -> Triple(MoneyTheme.direction.debit, "Delete", Alignment.CenterEnd)
         SwipeToDismissBoxValue.StartToEnd -> Triple(MaterialTheme.colorScheme.primary, "Categorize", Alignment.CenterStart)
         else -> Triple(Color.Transparent, "", Alignment.Center)
     }
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(color).padding(horizontal = 22.dp), contentAlignment = align) {
-        Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(color).padding(horizontal = 24.dp), contentAlignment = align) {
+        Text(text, color = Color.White, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
 private fun TransactionRow(txn: TransactionEntity, category: Category?, onClick: () -> Unit) {
     val symbol = category?.icon ?: txn.counterparty.firstOrNull()?.uppercase() ?: "?"
-    val debit = txn.direction == Direction.DEBIT
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GradientAvatar(symbol = symbol, seed = txn.counterparty.hashCode(), size = 42.dp)
+        GradientAvatar(symbol = symbol, seed = txn.counterparty.hashCode())
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(txn.counterparty.ifBlank { "Unknown" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(txn.counterparty.ifBlank { "Unknown" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                (category?.name ?: "Uncategorized") + "  /  " + epochToTime(txn.timestamp),
+                buildString {
+                    append(category?.name ?: "Tap to categorize")
+                    append("  ·  ")
+                    append(epochToTime(txn.timestamp))
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -291,10 +298,11 @@ private fun TransactionRow(txn: TransactionEntity, category: Category?, onClick:
             )
         }
         Spacer(Modifier.width(8.dp))
+        val debit = txn.direction == Direction.DEBIT
         Text(
-            text = (if (debit) "-" else "+") + formatRupees(txn.amount),
+            text = (if (debit) "− " else "+ ") + formatRupees(txn.amount),
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = if (debit) MoneyTheme.direction.debit else MoneyTheme.direction.credit,
         )
     }
@@ -303,13 +311,19 @@ private fun TransactionRow(txn: TransactionEntity, category: Category?, onClick:
 @Composable
 private fun QuietBanner(onDismiss: () -> Unit) {
     GlassCard(Modifier.fillMaxWidth()) {
-        Text("Nothing captured in a few days", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Keep transaction notifications on for your payment apps (silent is fine), or add a payment with +.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🔕", style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Nothing captured in a few days", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Make sure transaction notifications are ON for your payment apps (silent is fine). You can also add a payment manually with +.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text("Got it") }
         }
@@ -320,22 +334,20 @@ private fun QuietBanner(onDismiss: () -> Unit) {
 private fun EmptyState(filtered: Boolean) {
     val bob = androidx.compose.animation.core.rememberInfiniteTransition(label = "empty")
     val y by bob.animateFloat(
-        0f, -10f,
+        0f, -12f,
         androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing),
             androidx.compose.animation.core.RepeatMode.Reverse,
         ),
         label = "bob",
     )
-    Column(Modifier.fillMaxWidth().padding(vertical = 64.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).offset(y = y.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-            Text(if (filtered) "Search" else "New", style = MaterialTheme.typography.headlineMedium)
-        }
-        Spacer(Modifier.height(14.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(if (filtered) "🔍" else "🪙", style = MaterialTheme.typography.displayMedium, modifier = Modifier.offset(y = y.dp))
+        Spacer(Modifier.height(12.dp))
         Text(if (filtered) "No matches" else "No transactions yet", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Text(
-            if (filtered) "Try a different search or filter." else "Payments appear here automatically. Tap + to add one yourself.",
+            if (filtered) "Try a different search or filter." else "Make or receive a UPI payment and it'll appear here automatically.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
