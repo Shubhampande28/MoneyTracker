@@ -49,10 +49,11 @@ object TransactionParser {
 
         // 3) Direction.
         val direction = extractDirection(combined)
+            ?: extractCommerceDirection(packageName, combined)
             ?: return ParseResult.Unparsed("direction (debit/credit) not recognized")
 
         // 4) Counterparty + account hint (best effort).
-        val counterparty = extractCounterparty(combined, direction) ?: "Unknown"
+        val counterparty = extractCounterparty(combined, direction) ?: merchantForPackage(packageName) ?: "Unknown"
         val accountHint = extractAccountHint(combined)
 
         return ParseResult.Parsed(
@@ -112,6 +113,18 @@ object TransactionParser {
         creditRegex.containsMatchIn(text) -> Direction.CREDIT
         else -> null
     }
+
+    private val commerceOrderRegex = Regex(
+        """\b(order(?:ed)?|order placed|order confirmed|booking confirmed|trip completed|ride completed|payment successful|paid|charged|purchase|invoice|bill|grand total|order total)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun extractCommerceDirection(packageName: String, text: String): Direction? =
+        if (merchantForPackage(packageName) != null && commerceOrderRegex.containsMatchIn(text)) {
+            Direction.DEBIT
+        } else {
+            null
+        }
 
     /**
      * Guards the rare case where both cues appear (e.g. "payment received"): if a strong debit
@@ -180,4 +193,42 @@ object TransactionParser {
         bankNameRegex.find(text)?.groupValues?.get(1)?.let { return it }
         return null
     }
+
+    private fun merchantForPackage(packageName: String): String? = packageMerchants[packageName]
+
+    private val packageMerchants = mapOf(
+        "com.application.zomato" to "Zomato",
+        "in.swiggy.android" to "Swiggy",
+        "com.grofers.customerapp" to "Blinkit",
+        "com.zeptoconsumerapp" to "Zepto",
+        "com.bigbasket.mobileapp" to "BigBasket",
+        "com.dunzo.user" to "Dunzo",
+        "com.licious" to "Licious",
+        "com.milkbasket.app" to "MilkBasket",
+        "app.countrydelight.in.countrydelight" to "Country Delight",
+        "in.amazon.mShop.android.shopping" to "Amazon",
+        "com.flipkart.android" to "Flipkart",
+        "com.myntra.android" to "Myntra",
+        "com.ril.ajio" to "AJIO",
+        "com.fsn.nykaa" to "Nykaa",
+        "com.meesho.supply" to "Meesho",
+        "com.tatadigital.tcp" to "Tata Neu",
+        "com.jpl.jiomart" to "JioMart",
+        "com.croma.app" to "Croma",
+        "com.ubercab" to "Uber",
+        "com.olacabs.customer" to "Ola",
+        "com.rapido.passenger" to "Rapido",
+        "com.makemytrip" to "MakeMyTrip",
+        "com.goibibo" to "Goibibo",
+        "com.irctc.air" to "IRCTC",
+        "in.redbus.android" to "redBus",
+        "com.bt.bms" to "BookMyShow",
+        "com.netflix.mediaclient" to "Netflix",
+        "com.spotify.music" to "Spotify",
+        "com.apollo.patientapp" to "Apollo 24/7",
+        "com.phonegap.rxpal" to "PharmEasy",
+        "com.aranoah.healthkart.plus" to "Tata 1mg",
+        "com.mobikwik_new" to "MobiKwik",
+        "com.freecharge.android" to "Freecharge",
+    )
 }

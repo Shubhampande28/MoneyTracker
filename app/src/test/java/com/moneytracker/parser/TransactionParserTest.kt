@@ -136,4 +136,42 @@ class TransactionParserTest {
         assertEquals(Direction.DEBIT, t.direction)
         assertEquals("Unknown", t.counterparty)
     }
+
+    @Test
+    fun zomato_order_notification_is_debit() {
+        val result = TransactionParser.parse(
+            "com.application.zomato",
+            "Order confirmed",
+            "Your order has been placed for Rs 428. Track it in the app.",
+        )
+        assertTrue("expected Parsed but got $result", result is ParseResult.Parsed)
+        val t = (result as ParseResult.Parsed).transaction
+        assertEquals(428.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+        assertEquals("Zomato", t.counterparty)
+    }
+
+    @Test
+    fun blinkit_paid_notification_is_debit() {
+        val result = TransactionParser.parse(
+            "com.grofers.customerapp",
+            "Payment successful",
+            "Paid Rs 612 for your Blinkit order.",
+        )
+        assertTrue("expected Parsed but got $result", result is ParseResult.Parsed)
+        val t = (result as ParseResult.Parsed).transaction
+        assertEquals(612.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+        assertEquals("Blinkit", t.counterparty)
+    }
+
+    @Test
+    fun commerce_promo_with_amount_but_no_order_cue_is_unparsed() {
+        val result = TransactionParser.parse(
+            "com.zeptoconsumerapp",
+            "Snacks from Rs 49",
+            "Open Zepto for deals near you.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
 }
