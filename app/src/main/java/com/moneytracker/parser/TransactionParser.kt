@@ -32,6 +32,8 @@ import com.moneytracker.data.entity.Direction
  */
 object TransactionParser {
 
+    private const val MAX_AUTO_TRANSACTION_AMOUNT = 500_000.0
+
     fun parse(
         @Suppress("UNUSED_PARAMETER") packageName: String,
         title: String,
@@ -46,10 +48,14 @@ object TransactionParser {
         // 2) Amount is mandatory for a transaction.
         val amount = extractAmount(combined)
             ?: return ParseResult.Unparsed("no rupee amount found")
+        if (!isSaneAmount(amount)) return ParseResult.Unparsed("amount outside safe auto-capture range")
+        if (isBlockedCommerceNotification(packageName, combined)) {
+            return ParseResult.Unparsed("commerce notification needs review")
+        }
 
         // 3) Direction.
         val direction = extractDirection(combined)
-            ?: extractCommerceDirection(packageName, combined)
+            ?: extractCommerceDirection(packageName, combined, amount)
             ?: return ParseResult.Unparsed("direction (debit/credit) not recognized")
 
         // 4) Counterparty + account hint (best effort).
@@ -95,6 +101,9 @@ object TransactionParser {
         return raw.replace(",", "").toDoubleOrNull()?.takeIf { it > 0.0 }
     }
 
+    private fun isSaneAmount(amount: Double): Boolean =
+        amount > 0.0 && amount <= MAX_AUTO_TRANSACTION_AMOUNT
+
     // ── Direction ─────────────────────────────────────────────────────────────────────────
 
     private val creditRegex = Regex(
@@ -114,13 +123,26 @@ object TransactionParser {
         else -> null
     }
 
-    private val commerceOrderRegex = Regex(
-        """\b(order(?:ed)?|order placed|order confirmed|booking confirmed|trip completed|ride completed|payment successful|paid|charged|purchase|invoice|bill|grand total|order total)\b""",
+    private val commercePositiveEvidenceRegex = Regex(
+        """\b(order placed|order confirmed|order successful|booking confirmed|ticket booked|trip completed|ride completed|payment successful|payment completed|paid successfully|paid rs|paid inr|paid â‚¹|charged rs|charged inr|charged â‚¹|purchase successful|grand total|order total|invoice generated)\b""",
         RegexOption.IGNORE_CASE,
     )
 
-    private fun extractCommerceDirection(packageName: String, text: String): Direction? =
-        if (merchantForPackage(packageName) != null && commerceOrderRegex.containsMatchIn(text)) {
+    private val commerceNegativeEvidenceRegex = Regex(
+        """\b(refund|refunded|cashback|coupon|promo|offer|discount|save|starting at|starts at|from rs|from inr|from â‚¹|under rs|under inr|under â‚¹|up to|upto|cancelled|canceled|failed|declined|reversed|wallet balance|balance|cod|cash on delivery|pay on delivery|pay later|payment pending|complete payment|awaiting payment)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun isBlockedCommerceNotification(packageName: String, text: String): Boolean =
+        merchantForPackage(packageName) != null && commerceNegativeEvidenceRegex.containsMatchIn(text)
+
+    private fun extractCommerceDirection(packageName: String, text: String, amount: Double): Direction? =
+        if (
+            merchantForPackage(packageName) != null &&
+            isSaneAmount(amount) &&
+            commercePositiveEvidenceRegex.containsMatchIn(text) &&
+            !commerceNegativeEvidenceRegex.containsMatchIn(text)
+        ) {
             Direction.DEBIT
         } else {
             null

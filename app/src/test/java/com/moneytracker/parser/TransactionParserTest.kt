@@ -174,4 +174,44 @@ class TransactionParserTest {
         )
         assertTrue(result is ParseResult.Unparsed)
     }
+
+    @Test
+    fun commerce_failed_payment_is_not_added() {
+        val result = TransactionParser.parse(
+            "com.application.zomato",
+            "Payment failed",
+            "Payment of Rs 428 failed. Please try again.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
+
+    @Test
+    fun commerce_pending_payment_is_not_added() {
+        val result = TransactionParser.parse(
+            "in.swiggy.android",
+            "Complete payment",
+            "Complete payment of Rs 530 to place your order.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
+
+    @Test
+    fun commerce_discount_offer_is_not_added() {
+        val result = TransactionParser.parse(
+            "com.grofers.customerapp",
+            "Save Rs 200",
+            "Use this offer on your next Blinkit order.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
+
+    @Test
+    fun unrealistic_amount_is_not_added() {
+        val result = TransactionParser.parse(
+            "com.application.zomato",
+            "Order confirmed",
+            "Your order has been placed for Rs 9999999.",
+        )
+        assertTrue(result is ParseResult.Unparsed)
+    }
 }
