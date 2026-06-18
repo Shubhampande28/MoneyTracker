@@ -38,6 +38,11 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val appLockEnabled: StateFlow<Boolean> =
         prefs.appLockEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
+    val userName: StateFlow<String> =
+        prefs.userName.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "")
+
+    fun setUserName(name: String) = viewModelScope.launch { prefs.setUserName(name) }
+
     val budgets: StateFlow<List<Budget>> =
         repo.budgets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

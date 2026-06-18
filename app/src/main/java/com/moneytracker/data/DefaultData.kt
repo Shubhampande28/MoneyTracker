@@ -23,13 +23,48 @@ object DefaultData {
      * The user can disable any of these from Settings.
      */
     val monitoredApps: List<MonitoredAppEntity> = listOf(
-        // UPI wallets and bank alerts.
+        // UPI apps & wallets.
         MonitoredAppEntity("com.google.android.apps.nbu.paisa.user", "Google Pay"),
         MonitoredAppEntity("com.phonepe.app", "PhonePe"),
         MonitoredAppEntity("net.one97.paytm", "Paytm"),
+        MonitoredAppEntity("in.org.npci.upiapp", "BHIM"),
+        MonitoredAppEntity("com.dreamplug.androidapp", "CRED"),
+        MonitoredAppEntity("com.whatsapp", "WhatsApp Pay"),
+        MonitoredAppEntity("com.mobikwik_new", "MobiKwik"),
+        MonitoredAppEntity("com.freecharge.android", "Freecharge"),
+        MonitoredAppEntity("com.samsung.android.spay", "Samsung Wallet"),
+        MonitoredAppEntity("com.myairtelapp", "Airtel Thanks"),
+        MonitoredAppEntity("com.jio.myjio", "MyJio / JioMoney"),
+        MonitoredAppEntity("money.super.payments", "Super.Money"),
+        MonitoredAppEntity("com.fampay.in", "FamPay"),
+
+        // Neobanks.
+        MonitoredAppEntity("com.epifi.paisa", "Fi Money"),
+        MonitoredAppEntity("money.jupiter", "Jupiter"),
+        MonitoredAppEntity("in.slice.android", "Slice"),
+        MonitoredAppEntity("com.naviapp", "Navi"),
+
+        // Banks (mobile banking + UPI handles).
         MonitoredAppEntity("com.csam.icici.bank.imobile", "ICICI iMobile"),
+        MonitoredAppEntity("com.icicibank.pockets", "ICICI Pockets"),
         MonitoredAppEntity("com.snapwork.hdfc", "HDFC Bank"),
+        MonitoredAppEntity("com.enstage.wibmo.hdfc", "HDFC PayZapp"),
         MonitoredAppEntity("com.sbi.SBIFreedomPlus", "SBI YONO / Freedom"),
+        MonitoredAppEntity("com.sbi.upi", "SBI Pay"),
+        MonitoredAppEntity("com.sbi.lotusintouch", "SBI YONO"),
+        MonitoredAppEntity("com.axis.mobile", "Axis Mobile"),
+        MonitoredAppEntity("com.upi.axispay", "Axis Pay"),
+        MonitoredAppEntity("com.msf.kbank.mobile", "Kotak"),
+        MonitoredAppEntity("com.bankofbaroda.upi", "Bank of Baroda"),
+        MonitoredAppEntity("com.canarabank.mobility", "Canara ai1"),
+        MonitoredAppEntity("com.fss.pnbpsp", "PNB"),
+        MonitoredAppEntity("com.idfcfirstbank.optimus", "IDFC FIRST"),
+        MonitoredAppEntity("com.YesBank", "Yes Bank"),
+        MonitoredAppEntity("com.rblbank.mobank", "RBL Bank"),
+        MonitoredAppEntity("com.dbs.in.digitalbank", "DBS digibank"),
+        MonitoredAppEntity("com.upi.federalbank.org.lotza", "Federal Bank"),
+        MonitoredAppEntity("com.mgs.induspsp", "IndusInd"),
+        MonitoredAppEntity("com.SIBMobile", "South Indian Bank"),
 
         // Food delivery, grocery and quick commerce.
         MonitoredAppEntity("com.application.zomato", "Zomato"),
@@ -69,8 +104,6 @@ object DefaultData {
         MonitoredAppEntity("com.apollo.patientapp", "Apollo 24/7"),
         MonitoredAppEntity("com.phonegap.rxpal", "PharmEasy"),
         MonitoredAppEntity("com.aranoah.healthkart.plus", "Tata 1mg"),
-        MonitoredAppEntity("com.mobikwik_new", "MobiKwik"),
-        MonitoredAppEntity("com.freecharge.android", "Freecharge"),
     )
 
     /** Convenience set of package names for fast membership checks. */

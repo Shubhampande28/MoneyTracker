@@ -21,51 +21,50 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.moneytracker.ui.theme.Hairline
+import com.moneytracker.ui.theme.AvatarTints
+import com.moneytracker.ui.theme.HeroBrush
 
-/** A glassy elevated card: dark surface, large radius, hairline border. */
+/** Clean white card: subtle shadow + hairline border, standard radius. */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    padding: Dp = 18.dp,
+    padding: Dp = 16.dp,
+    radius: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(radius),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shadowElevation = 1.dp,
     ) {
         Column(Modifier.padding(padding), content = content)
     }
 }
 
-/** Gradient circular avatar with an emoji or initial inside. */
+/** Flat, soft-tinted avatar with an emoji or initial (dark glyph on light tint). */
 @Composable
 fun GradientAvatar(symbol: String, seed: Int, size: Dp = 44.dp) {
+    val tint = AvatarTints[Math.floorMod(seed, AvatarTints.size)]
     Box(
-        Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(com.moneytracker.ui.theme.avatarBrush(seed)),
+        Modifier.size(size).clip(CircleShape).background(tint),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(symbol, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
-/** Full-bleed gradient hero container. */
+/** Solid blue summary card (white text), à la Paytm's blue tiles. */
 @Composable
 fun GradientHero(
-    brush: Brush,
     modifier: Modifier = Modifier,
+    brush: Brush = HeroBrush,
+    radius: Dp = 20.dp,
+    padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(28.dp))
-            .background(brush),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(22.dp), content = content)
+    Box(modifier.clip(RoundedCornerShape(radius)).background(brush)) {
+        Column(Modifier.fillMaxWidth().padding(padding), content = content)
     }
 }

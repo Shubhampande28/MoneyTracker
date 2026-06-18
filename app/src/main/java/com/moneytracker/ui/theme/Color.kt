@@ -3,53 +3,50 @@ package com.moneytracker.ui.theme
 import androidx.compose.ui.graphics.Color
 
 /*
- * ── MoneyTracker color system ────────────────────────────────────────────────────────────
- * Intent: a calm, premium fintech feel where MONEY is the hero and the UI stays out of the way.
- *
- *   Brand      Violet (#7C5CFF)   trust + modern; used for the gradient hero, splash coin,
- *                                 primary actions, and the selected nav pill.
- *   Spend      Coral-red          debits — warm, attention-getting but not alarming.
- *   Income     Green              credits — universally "money in".
- *   Highlight  Lime               positive nudges ("₹X less than last week 👏").
- *   Reward     Gold               premium/celebratory accents.
- *   Neutrals   Ink (dark) /       near-black & paper-white canvases so colored data pops.
- *              Paper (light)
- *
- * Semantics (debit/credit) are theme-aware (see Theme.kt → DirectionColors) so they stay legible
- * on both the dark and light canvases. Category colors are a distinct, evenly-spaced hue set.
+ * ── FlowMoney · clean white standard look ────────────────────────────────────────────────
+ * Light, white, familiar — like Paytm / MakeMyTrip. White cards, one clean blue accent,
+ * standard typography. No dark canvas, no fancy gradients.
  */
 
-// ── Deep-dark (default) palette ──────────────────────────────────────────────────────────
-val Ink = Color(0xFF0A0A0F)          // app background, near-black
-val InkElevated = Color(0xFF141320)  // cards / elevated surfaces
-val InkVariant = Color(0xFF1E1C2E)   // chips / secondary surfaces
-val Hairline = Color(0xFF2A2740)     // subtle borders / dividers
+// Canvas / surfaces
+val FlowBg = Color(0xFFFAFBFC)          // near-white, clean (Zomato-like)
+val FlowBg2 = Color(0xFFFFFFFF)
+val FlowSurface = Color(0xFFFFFFFF)     // white cards
+val FlowSurfaceHi = Color(0xFFF1F3F6)   // chips / secondary
+val FlowHairline = Color(0xFFEAECF0)    // soft light borders
 
-val TextPrimary = Color(0xFFF4F3FB)
-val TextSecondary = Color(0xFF9D9AB8)
+// Brand + semantics
+val FlowPrimary = Color(0xFF1A73E8)     // clean standard blue
+val FlowPrimaryDim = Color(0xFF1557C7)
+val FlowSuccess = Color(0xFF1A9E5F)
+val FlowWarning = Color(0xFFF59E0B)
+val FlowExpense = Color(0xFFE23744)     // Zomato-ish rich red
+val FlowIncome = Color(0xFF1A9E5F)
 
-// Accents
-val Violet = Color(0xFF8A7CFF)
-val VioletDeep = Color(0xFF5B45E0)
-val Indigo = Color(0xFF3B2FB0)
-val Lime = Color(0xFFD8FF6B)         // highlight / "good" accent
-val Gold = Color(0xFFE9C46A)
+// Text — strong, high-contrast (richness comes from near-black + weight)
+val FlowText = Color(0xFF0D1117)
+val FlowTextDim = Color(0xFF5A6472)
+val FlowTextFaint = Color(0xFF98A0AD)
 
-// Direction semantics (neon-soft so they pop on black)
-val DebitRed = Color(0xFFFF6B8A)
-val CreditGreen = Color(0xFF53E0A3)
+// Blue "summary card" gradient (very subtle — reads as a clean solid blue card)
+val GradA = Color(0xFF2B7DF0)
+val GradB = Color(0xFF1A73E8)
+val GradC = Color(0xFF1763CE)
 
-// ── Light theme tokens ───────────────────────────────────────────────────────────────────
-val Paper = Color(0xFFF6F5FB)        // app background
-val PaperElevated = Color(0xFFFFFFFF) // cards
-val PaperVariant = Color(0xFFEDEBF6) // chips / secondary
-val HairlineLight = Color(0xFFE3E0EF)
-val TextPrimaryLight = Color(0xFF15131F)
-val TextSecondaryLight = Color(0xFF6A6780)
-val DebitRedLight = Color(0xFFD6315A)
-val CreditGreenLight = Color(0xFF12925E)
+/** Calm, standard category/chart palette (not neon). */
+val FlowChartPalette = listOf(
+    Color(0xFF1A73E8),
+    Color(0xFF0EA5A5),
+    Color(0xFFF59E0B),
+    Color(0xFFE5484D),
+    Color(0xFF6366F1),
+    Color(0xFF10B981),
+    Color(0xFFEC4899),
+    Color(0xFF64748B),
+)
 
-// Gradient stops, used to build brushes in Gradients.kt
-val GradientStart = Color(0xFF7C5CFF)
-val GradientMid = Color(0xFF5B45E0)
-val GradientEnd = Color(0xFF2B2058)
+/** Soft tints for avatars (light pastels with a dark glyph). */
+val AvatarTints = listOf(
+    Color(0xFFE3EEFD), Color(0xFFD9F2F0), Color(0xFFFDF0DA), Color(0xFFFBE0E1),
+    Color(0xFFE6E7FB), Color(0xFFDDF3EA), Color(0xFFFBE2EF), Color(0xFFE9ECF1),
+)

@@ -29,3 +29,6 @@ keystore.properties
 
 # Claude Code local settings (personal, not shared)
 .claude/settings.local.json
+
+# Agent temp scratch dirs
+.codex-temp/

@@ -98,14 +98,21 @@ class TransactionNotificationListener : NotificationListenerService() {
                 }
 
                 is ParseResult.Unparsed -> {
-                    db.unparsedNotificationDao().insert(
-                        UnparsedNotification(
-                            sourceApp = packageName,
-                            rawText = combined,
-                            timestamp = postTime,
+                    // Only keep genuinely financial-looking notifications for review. This lets us
+                    // monitor broad apps (WhatsApp, Amazon, banks…) without their chat/order/promo
+                    // notifications flooding the Review queue.
+                    if (amountHint.containsMatchIn(combined)) {
+                        db.unparsedNotificationDao().insert(
+                            UnparsedNotification(
+                                sourceApp = packageName,
+                                rawText = combined,
+                                timestamp = postTime,
+                            )
                         )
-                    )
-                    Log.d(TAG, "Unparsed (${result.reason}) from $packageName: $combined")
+                        Log.d(TAG, "Unparsed financial (${result.reason}) from $packageName: $combined")
+                    } else {
+                        Log.d(TAG, "Ignored non-financial notification from $packageName")
+                    }
                 }
             }
         }
@@ -128,6 +135,9 @@ class TransactionNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "MoneyTrackerNLS"
+
+        /** A notification "looks financial" if it mentions a rupee amount. */
+        private val amountHint = Regex("""(?:₹|â‚¹|\brs\.?|\binr)\s?\d""", RegexOption.IGNORE_CASE)
 
         /**
          * Packages accepted ONLY in debug builds, so notifications injected via
