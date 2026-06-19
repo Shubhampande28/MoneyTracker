@@ -37,6 +37,7 @@ object DefaultData {
         MonitoredAppEntity("com.jio.myjio", "MyJio / JioMoney"),
         MonitoredAppEntity("money.super.payments", "Super.Money"),
         MonitoredAppEntity("com.fampay.in", "FamPay"),
+        MonitoredAppEntity("com.cheq.retail", "CheQ"),
 
         // Neobanks.
         MonitoredAppEntity("com.epifi.paisa", "Fi Money"),
@@ -76,6 +77,8 @@ object DefaultData {
         MonitoredAppEntity("com.licious", "Licious"),
         MonitoredAppEntity("com.milkbasket.app", "MilkBasket"),
         MonitoredAppEntity("app.countrydelight.in.countrydelight", "Country Delight"),
+        MonitoredAppEntity("in.dmart", "DMart Ready"),
+        MonitoredAppEntity("com.urbanclap.urbanclap", "Urban Company"),
 
         // Shopping and retail.
         MonitoredAppEntity("in.amazon.mShop.android.shopping", "Amazon"),
@@ -87,23 +90,35 @@ object DefaultData {
         MonitoredAppEntity("com.tatadigital.tcp", "Tata Neu"),
         MonitoredAppEntity("com.jpl.jiomart", "JioMart"),
         MonitoredAppEntity("com.croma.app", "Croma"),
+        MonitoredAppEntity("com.magicpin.local", "Magicpin"),
 
         // Travel and mobility.
         MonitoredAppEntity("com.ubercab", "Uber"),
         MonitoredAppEntity("com.olacabs.customer", "Ola"),
         MonitoredAppEntity("com.rapido.passenger", "Rapido"),
+        MonitoredAppEntity("com.theporter.android.customerapp", "Porter"),
+        MonitoredAppEntity("in.juspay.nammayatri", "Namma Yatri"),
+        MonitoredAppEntity("com.blusmart.rider", "BluSmart"),
         MonitoredAppEntity("com.makemytrip", "MakeMyTrip"),
         MonitoredAppEntity("com.goibibo", "Goibibo"),
+        MonitoredAppEntity("com.easemytrip.android", "EaseMyTrip"),
+        MonitoredAppEntity("com.cleartrip.android", "Cleartrip"),
+        MonitoredAppEntity("com.ixigo", "ixigo"),
         MonitoredAppEntity("com.irctc.air", "IRCTC Rail Connect"),
         MonitoredAppEntity("in.redbus.android", "redBus"),
 
         // Entertainment, health and bills where paid confirmations are common.
         MonitoredAppEntity("com.bt.bms", "BookMyShow"),
+        MonitoredAppEntity("com.faasoos.mobile", "EatSure / Faasos"),
+        MonitoredAppEntity("com.Dominos", "Domino's"),
+        MonitoredAppEntity("com.yum.kfc", "KFC"),
         MonitoredAppEntity("com.netflix.mediaclient", "Netflix"),
         MonitoredAppEntity("com.spotify.music", "Spotify"),
         MonitoredAppEntity("com.apollo.patientapp", "Apollo 24/7"),
         MonitoredAppEntity("com.phonegap.rxpal", "PharmEasy"),
         MonitoredAppEntity("com.aranoah.healthkart.plus", "Tata 1mg"),
+        MonitoredAppEntity("com.NetmedsMarketplace.Netmeds", "Netmeds"),
+        MonitoredAppEntity("com.practo.fabric", "Practo"),
     )
 
     /** Convenience set of package names for fast membership checks. */

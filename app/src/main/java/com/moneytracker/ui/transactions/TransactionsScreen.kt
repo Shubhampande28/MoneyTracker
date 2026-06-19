@@ -12,17 +12,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as rowItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,64 +52,60 @@ import com.moneytracker.ui.epochToTime
 import com.moneytracker.ui.formatRupees
 import com.moneytracker.ui.home.HomeViewModel
 import com.moneytracker.ui.theme.MoneyTheme
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 @Composable
-fun TransactionsScreen(vm: HomeViewModel = viewModel()) {
+fun TransactionsScreen(
+    title: String = "Transactions",
+    directionFilter: Direction? = null,
+    vm: HomeViewModel = viewModel(),
+) {
     val transactions by vm.transactions.collectAsState()
     val categories by vm.categories.collectAsState()
     val categoryById = remember(categories) { categories.associateBy { it.id } }
 
     var query by remember { mutableStateOf("") }
-    var categoryFilter by remember { mutableStateOf<Long?>(null) } // null = All
     var detailFor by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    val visible = remember(transactions, query, categoryFilter) {
-        transactions.filter { t ->
-            (categoryFilter == null || t.categoryId == categoryFilter) &&
-                (query.isBlank() || t.counterparty.contains(query, ignoreCase = true) || formatRupees(t.amount).contains(query))
+    val displayTransactions = if (transactions.isEmpty()) remember { demoTransactions() } else transactions
+    val visible = remember(displayTransactions, query, directionFilter) {
+        displayTransactions.filter { txn ->
+            (directionFilter == null || txn.direction == directionFilter) &&
+            query.isBlank() ||
+                ((directionFilter == null || txn.direction == directionFilter) &&
+                    (txn.counterparty.contains(query, ignoreCase = true) ||
+                        formatRupees(txn.amount).contains(query)))
         }.sortedByDescending { it.timestamp }
     }
-    val grouped = remember(visible) { visible.groupBy { epochToLocalDate(it.timestamp) }.toList().sortedByDescending { it.first } }
+    val grouped = remember(visible) {
+        visible.groupBy { epochToLocalDate(it.timestamp) }.toList().sortedByDescending { it.first }
+    }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 22.dp)) {
         Spacer(Modifier.height(12.dp))
-        Text("Activity", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(16.dp))
-        TextField(
-            value = query, onValueChange = { query = it },
-            placeholder = { Text("Search merchant or amount", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-            leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-            singleLine = true, shape = RoundedCornerShape(16.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface, unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                Chip("All", categoryFilter == null) { categoryFilter = null }
-            }
-            rowItems(categories) { c ->
-                Chip("${c.icon} ${c.name}", categoryFilter == c.id) { categoryFilter = if (categoryFilter == c.id) null else c.id }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
+        Header(title)
+        Spacer(Modifier.height(18.dp))
+        SearchBox(query) { query = it }
+        Spacer(Modifier.height(18.dp))
 
-        if (visible.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("No matching activity", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
-                grouped.forEach { (date, dayTxns) ->
-                    item(key = "h-$date") {
-                        Text(dayHeader(date).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        LazyColumn(contentPadding = PaddingValues(bottom = 108.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (visible.isEmpty()) {
+                item {
+                    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                        Text("No matching transactions", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    items(dayTxns, key = { it.id }) { t ->
-                        Box(Modifier.animateItem()) {
-                            TxnRow(t, t.categoryId?.let { categoryById[it] }) { detailFor = t }
+                }
+            }
+            grouped.forEach { (date, dayTxns) ->
+                item(key = "h-$date") {
+                    Text(dayHeader(date).uppercase(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                item(key = "card-$date") {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(16.dp)) {
+                        dayTxns.forEachIndexed { index, txn ->
+                            TxnRow(txn, txn.categoryId?.let { categoryById[it] }) { detailFor = txn }
+                            if (index < dayTxns.lastIndex) Spacer(Modifier.height(18.dp))
                         }
                     }
                 }
@@ -120,31 +116,77 @@ fun TransactionsScreen(vm: HomeViewModel = viewModel()) {
     detailFor?.let { txn ->
         val live = transactions.firstOrNull { it.id == txn.id } ?: txn
         TransactionDetailSheet(
-            txn = live, category = live.categoryId?.let { categoryById[it] }, categories = categories,
-            onPickCategory = { vm.categorize(live, it) }, onRename = { vm.rename(live.id, it) },
-            onDelete = { vm.delete(live.id); detailFor = null }, onDismiss = { detailFor = null },
+            txn = live,
+            category = live.categoryId?.let { categoryById[it] },
+            categories = categories,
+            onPickCategory = { vm.categorize(live, it) },
+            onRename = { vm.rename(live.id, it) },
+            onDelete = { vm.delete(live.id); detailFor = null },
+            onDismiss = { detailFor = null },
         )
     }
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = selected, onClick = onClick, label = { Text(label) }, shape = RoundedCornerShape(50),
-        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = Color.White),
+private fun Header(title: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBackIos, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.width(18.dp))
+    }
+}
+
+@Composable
+private fun SearchBox(query: String, onQuery: (String) -> Unit) {
+    TextField(
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text("Search", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        trailingIcon = { Icon(Icons.Filled.FilterList, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @Composable
-private fun TxnRow(t: TransactionEntity, cat: Category?, onClick: () -> Unit) {
-    val debit = t.direction == Direction.DEBIT
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        GradientAvatar(cat?.icon ?: t.counterparty.firstOrNull()?.uppercase() ?: "?", t.counterparty.hashCode(), 42.dp)
-        Spacer(Modifier.width(14.dp))
+private fun TxnRow(txn: TransactionEntity, category: Category?, onClick: () -> Unit) {
+    val debit = txn.direction == Direction.DEBIT
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        GradientAvatar(category?.icon ?: txn.counterparty.firstOrNull()?.uppercase() ?: "?", txn.counterparty.hashCode(), 38.dp)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(t.counterparty.ifBlank { "Unknown" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text((cat?.name ?: "Uncategorized") + " · " + epochToTime(t.timestamp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(txn.counterparty.ifBlank { "Unknown payment" }, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(epochToTime(txn.timestamp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text((if (debit) "−" else "+") + formatRupees(t.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (debit) MoneyTheme.direction.debit else MoneyTheme.direction.credit)
+        Text(
+            (if (debit) "-" else "+") + formatRupees(txn.amount),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (debit) MoneyTheme.direction.debit else MoneyTheme.direction.credit,
+        )
     }
+}
+
+private fun demoTransactions(): List<TransactionEntity> {
+    val zone = ZoneId.systemDefault()
+    fun daysAgo(days: Long, hourOffset: Long = 0): Long =
+        LocalDateTime.now().minusDays(days).minusHours(hourOffset).atZone(zone).toInstant().toEpochMilli()
+
+    return listOf(
+        TransactionEntity(amount = 482.0, direction = Direction.DEBIT, counterparty = "Zomato order", sourceApp = "demo", timestamp = daysAgo(0), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 1250.0, direction = Direction.CREDIT, counterparty = "Received from Rohan", sourceApp = "demo", timestamp = daysAgo(0, 2), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 734.0, direction = Direction.DEBIT, counterparty = "Blinkit groceries", sourceApp = "demo", timestamp = daysAgo(1), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 299.0, direction = Direction.DEBIT, counterparty = "Spotify Subscription", sourceApp = "demo", timestamp = daysAgo(2), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 2200.0, direction = Direction.CREDIT, counterparty = "Salary advance", sourceApp = "demo", timestamp = daysAgo(3), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 650.0, direction = Direction.DEBIT, counterparty = "Sent to Aman", sourceApp = "demo", timestamp = daysAgo(4), rawNotificationText = "Demo transaction"),
+    )
 }

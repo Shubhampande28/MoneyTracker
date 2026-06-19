@@ -1,9 +1,7 @@
 package com.moneytracker.ui.home
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,19 +17,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CallReceived
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,12 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,259 +53,234 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneytracker.data.entity.Category
 import com.moneytracker.data.entity.Direction
 import com.moneytracker.data.entity.TransactionEntity
-import com.moneytracker.ui.components.GlassCard
+import com.moneytracker.ui.components.AddTransactionSheet
 import com.moneytracker.ui.components.GradientAvatar
 import com.moneytracker.ui.epochToLocalDate
 import com.moneytracker.ui.epochToTime
 import com.moneytracker.ui.formatRupees
-import com.moneytracker.ui.theme.FlowChartPalette
-import com.moneytracker.ui.theme.HeroBrush
+import com.moneytracker.ui.theme.FlowIncome
+import com.moneytracker.ui.theme.FlowNavy
+import com.moneytracker.ui.theme.FlowNavy2
 import com.moneytracker.ui.theme.MoneyTheme
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.YearMonth
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
+import java.time.ZoneId
 
 @Composable
-fun HomeScreen(onSeeTransactions: () -> Unit = {}, onProfile: () -> Unit = {}, vm: HomeViewModel = viewModel()) {
+fun HomeScreen(
+    onSeeTransactions: () -> Unit = {},
+    onSendMoney: () -> Unit = {},
+    onReceiveMoney: () -> Unit = {},
+    onSubscriptions: () -> Unit = {},
+    onProfile: () -> Unit = {},
+    vm: HomeViewModel = viewModel(),
+) {
     val transactions by vm.transactions.collectAsState()
     val categories by vm.categories.collectAsState()
     val userName by vm.userName.collectAsState()
     val categoryById = remember(categories) { categories.associateBy { it.id } }
-    var skipNamePrompt by remember { mutableStateOf(false) }
 
-    val month = remember { YearMonth.now() }
+    val month = YearMonth.now()
     val monthTxns = remember(transactions) { transactions.filter { YearMonth.from(epochToLocalDate(it.timestamp)) == month } }
-    val prevTxns = remember(transactions) { transactions.filter { YearMonth.from(epochToLocalDate(it.timestamp)) == month.minusMonths(1) } }
-    val monthSpend = monthTxns.filter { it.direction == Direction.DEBIT }.sumOf { it.amount }
-    val monthIncome = monthTxns.filter { it.direction == Direction.CREDIT }.sumOf { it.amount }
-    val prevSpend = prevTxns.filter { it.direction == Direction.DEBIT }.sumOf { it.amount }
-
-    val daysInMonth = month.lengthOfMonth()
-    val daily = remember(monthTxns) {
-        DoubleArray(daysInMonth).also { arr -> monthTxns.filter { it.direction == Direction.DEBIT }.forEach { arr[epochToLocalDate(it.timestamp).dayOfMonth - 1] += it.amount } }
+    val debits = remember(monthTxns) { monthTxns.filter { it.direction == Direction.DEBIT } }
+    val credits = remember(monthTxns) { monthTxns.filter { it.direction == Direction.CREDIT } }
+    val spend = debits.sumOf { it.amount }
+    val received = credits.sumOf { it.amount }
+    val weeklySpend = remember(debits) {
+        val weekStart = LocalDate.now().minusDays(6)
+        debits.filter { !epochToLocalDate(it.timestamp).isBefore(weekStart) }.sumOf { it.amount }
     }
-    val cumulative = remember(daily) { DoubleArray(daysInMonth).also { var s = 0.0; for (i in daily.indices) { s += daily[i]; it[i] = s } } }
-    val today = if (month == YearMonth.now()) LocalDate.now().dayOfMonth else daysInMonth
+    val demoTransactions = remember { homeDemoTransactions() }
+    val displayTransactions = if (transactions.isEmpty()) demoTransactions else transactions
+    val displaySpend = if (transactions.isEmpty()) demoTransactions.filter { it.direction == Direction.DEBIT }.sumOf { it.amount } else spend
+    val displayReceived = if (transactions.isEmpty()) demoTransactions.filter { it.direction == Direction.CREDIT }.sumOf { it.amount } else received
+    val displayWeeklySpend = if (transactions.isEmpty()) demoTransactions.filter { it.direction == Direction.DEBIT }.take(4).sumOf { it.amount } else weeklySpend
+    val recent = remember(displayTransactions) { displayTransactions.sortedByDescending { it.timestamp }.take(3) }
+    var showAddSheet by remember { mutableStateOf(false) }
 
-    val cats = remember(monthTxns, categoryById) {
-        monthTxns.filter { it.direction == Direction.DEBIT }.groupBy { it.categoryId }
-            .map { (id, l) -> id?.let { categoryById[it] } to l.sumOf { t -> t.amount } }
-            .sortedByDescending { it.second }
-    }
-    val recent = remember(transactions) { transactions.sortedByDescending { it.timestamp }.take(4) }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(506.dp)
+                .background(Brush.verticalGradient(listOf(FlowNavy2, FlowNavy))),
+        )
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(12.dp))
-        TopBar(userName.orEmpty(), onProfile)
-        Spacer(Modifier.height(18.dp))
-
-        HeroCard(monthSpend, monthIncome, prevSpend, onSeeTransactions)
-        Spacer(Modifier.height(20.dp))
-
-        if (cats.any { it.second > 0 }) {
-            SectionHeader("Spending", "View all", onSeeTransactions)
-            Spacer(Modifier.height(12.dp))
-            CategoryCircles(cats.filter { it.second > 0 })
-            Spacer(Modifier.height(20.dp))
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp),
+        ) {
+            Spacer(Modifier.height(18.dp))
+            Header(name = userName.orEmpty().ifBlank { "there" }, onProfile = onProfile)
+            Spacer(Modifier.height(30.dp))
+            BalanceBlock(spend = displaySpend, received = displayReceived)
+            Spacer(Modifier.height(30.dp))
+            QuickActions(
+                onSendMoney = onSendMoney,
+                onReceiveMoney = onReceiveMoney,
+                onSubscriptions = onSubscriptions,
+                onAddManual = { showAddSheet = true },
+            )
+            Spacer(Modifier.height(34.dp))
+            TransactionsCard(recent, categoryById, onSeeTransactions)
+            Spacer(Modifier.height(18.dp))
+            WeeklyCard(displayWeeklySpend)
+            Spacer(Modifier.height(112.dp))
         }
-
-        SpendingCurveCard(cumulative, daysInMonth, today, monthSpend)
-        Spacer(Modifier.height(20.dp))
-
-        if (recent.isNotEmpty()) {
-            SectionHeader("Recent activity", "View all", onSeeTransactions)
-            Spacer(Modifier.height(12.dp))
-            GlassCard(Modifier.fillMaxWidth()) {
-                recent.forEachIndexed { i, t ->
-                    RecentRow(t, t.categoryId?.let { categoryById[it] })
-                    if (i < recent.lastIndex) { Spacer(Modifier.height(12.dp)); HairRule(); Spacer(Modifier.height(12.dp)) }
-                }
-            }
-        } else EmptyHome()
-        Spacer(Modifier.height(120.dp))
     }
 
-    if (userName == "" && !skipNamePrompt) {
-        NameDialog(onSave = { vm.setName(it) }, onDismiss = { skipNamePrompt = true })
+    if (showAddSheet) {
+        AddTransactionSheet(
+            categories = categories,
+            onAdd = { amount, direction, merchant, categoryId ->
+                vm.addManual(amount, direction, merchant, categoryId)
+                showAddSheet = false
+            },
+            onDismiss = { showAddSheet = false },
+        )
     }
 }
 
 @Composable
-private fun TopBar(name: String, onProfile: () -> Unit) {
+private fun Header(name: String, onProfile: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Column {
-            Text(greeting(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(name.ifBlank { "Welcome 👋" }, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Welcome back,", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.62f))
+            Text(name.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
-        Box(
-            Modifier.size(44.dp).clip(CircleShape).background(HeroBrush).clickable(onClick = onProfile),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(name.firstOrNull()?.uppercase() ?: "🙂", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-private fun greeting(): String {
-    val h = LocalTime.now().hour
-    return when (h) { in 5..11 -> "Good morning ☀️"; in 12..16 -> "Good afternoon 👋"; in 17..21 -> "Good evening 🌙"; else -> "Hello 👋" }
-}
-
-@Composable
-private fun NameDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var text by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("What should we call you?") },
-        text = {
-            androidx.compose.material3.OutlinedTextField(
-                value = text, onValueChange = { text = it.take(24) },
-                label = { Text("Your name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(enabled = text.isNotBlank(), onClick = { onSave(text.trim()) }) { Text("Save") }
-        },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Later") } },
-    )
-}
-
-@Composable
-private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onAction))
-    }
-}
-
-@Composable
-private fun HeroCard(spend: Double, income: Double, prevSpend: Double, onClick: () -> Unit) {
-    val animated by animateFloatAsState(spend.toFloat(), tween(900), label = "amt")
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(HeroBrush).clickable(onClick = onClick)) {
-        // decorative depth circles
-        Box(Modifier.align(Alignment.TopEnd).offset(x = 30.dp, y = (-46).dp).size(150.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)))
-        Box(Modifier.align(Alignment.BottomStart).offset(x = (-30).dp, y = 40.dp).size(120.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.06f)))
-        Column(Modifier.fillMaxWidth().padding(22.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("SPENT THIS MONTH", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.9f))
-                if (prevSpend > 0) {
-                    val delta = ((spend - prevSpend) / prevSpend * 100).roundToInt()
-                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.22f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text((if (delta >= 0) "▲ " else "▼ ") + "${abs(delta)}% vs last", style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                Box(Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 8.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFF5B6E)))
             }
-            Spacer(Modifier.height(8.dp))
-            Text(formatRupees(animated.toDouble()), style = MaterialTheme.typography.displayLarge, color = Color.White)
-            Spacer(Modifier.height(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.22f)))
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("↓ ${formatRupees(income)} received", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.95f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("View transactions", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = Color.White, modifier = Modifier.size(16.dp))
-                }
+            Box(
+                Modifier.size(46.dp).clip(CircleShape).background(Color.White).clickable(onClick = onProfile),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(name.firstOrNull()?.uppercase() ?: "M", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         }
     }
 }
 
 @Composable
-private fun CategoryCircles(cats: List<Pair<Category?, Double>>) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        items(cats.take(8)) { (cat, amount) ->
-            val color = cat?.let { Color(it.color) } ?: FlowChartPalette[0]
-            Column(Modifier.width(72.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(62.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    Text(cat?.icon ?: "•", style = MaterialTheme.typography.headlineMedium)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(cat?.name ?: "Other", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                Text(formatRupees(amount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+private fun BalanceBlock(spend: Double, received: Double) {
+    val animated by animateFloatAsState(spend.toFloat(), tween(700), label = "balance")
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(formatRupees(animated.toDouble()), style = MaterialTheme.typography.displayLarge, color = Color.White)
+        Spacer(Modifier.height(5.dp))
+        Text("Spent this month", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.68f))
+        Spacer(Modifier.height(8.dp))
+        Text("${formatRupees(received)} received", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.56f))
+    }
+}
+
+@Composable
+private fun QuickActions(
+    onSendMoney: () -> Unit,
+    onReceiveMoney: () -> Unit,
+    onSubscriptions: () -> Unit,
+    onAddManual: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        ActionButton(Icons.Filled.Send, "Send", onSendMoney)
+        ActionButton(Icons.Filled.CallReceived, "Receive", onReceiveMoney)
+        ActionButton(Icons.Filled.Subscriptions, "Subscriptions", onSubscriptions)
+        ActionButton(Icons.Filled.EditNote, "Add Manual", onAddManual)
+    }
+}
+
+@Composable
+private fun ActionButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(Modifier.width(76.dp).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(58.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White, textAlign = TextAlign.Center, maxLines = 2)
+    }
+}
+
+@Composable
+private fun TransactionsCard(transactions: List<TransactionEntity>, categories: Map<Long, Category>, onSeeAll: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .padding(18.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Transactions", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            Row(Modifier.clickable(onClick = onSeeAll), verticalAlignment = Alignment.CenterVertically) {
+                Text("See all", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (transactions.isEmpty()) {
+            Text("Your captured payments will appear here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            transactions.forEachIndexed { index, txn ->
+                TransactionRow(txn, txn.categoryId?.let { categories[it] })
+                if (index < transactions.lastIndex) Spacer(Modifier.height(18.dp))
             }
         }
     }
 }
 
 @Composable
-private fun SpendingCurveCard(cumulative: DoubleArray, daysInMonth: Int, today: Int, monthSpend: Double) {
-    val anim = remember { Animatable(0f) }
-    LaunchedEffect(cumulative.size, monthSpend) { anim.snapTo(0f); anim.animateTo(1f, tween(1100)) }
-    GlassCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
-            Column {
-                Text("Spending trend", style = MaterialTheme.typography.titleMedium)
-                Text("how it adds up this month", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text(formatRupees(monthSpend), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-        }
-        Spacer(Modifier.height(18.dp))
-        val accent = MaterialTheme.colorScheme.primary
-        val grid = MaterialTheme.colorScheme.outline
-        val max = (cumulative.maxOrNull() ?: 1.0).coerceAtLeast(1.0)
-        Canvas(Modifier.fillMaxWidth().height(140.dp)) {
-            for (g in 0..3) {
-                val y = size.height * g / 3f
-                drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
-            val n = today.coerceAtLeast(2)
-            fun pt(i: Int) = Offset(size.width * i / (n - 1).toFloat(), size.height - (cumulative.getOrElse(i) { 0.0 } / max * (size.height * 0.92f)).toFloat())
-            val visible = (n * anim.value).toInt().coerceIn(2, n)
-            val pts = (0 until visible).map { pt(it) }
-            val line = smoothPath(pts)
-            val fill = Path().apply { addPath(line); lineTo(pts.last().x, size.height); lineTo(0f, size.height); close() }
-            drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = 0.22f), accent.copy(alpha = 0f))))
-            drawPath(line, accent, style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round))
-            val end = pts.last()
-            drawCircle(Color.White, radius = 7.dp.toPx(), center = end)
-            drawCircle(accent, radius = 4.5.dp.toPx(), center = end)
-        }
-    }
-}
-
-private fun smoothPath(p: List<Offset>): Path {
-    val path = Path()
-    if (p.isEmpty()) return path
-    path.moveTo(p[0].x, p[0].y)
-    for (i in 0 until p.size - 1) {
-        val p0 = p[max(0, i - 1)]; val p1 = p[i]; val p2 = p[i + 1]; val p3 = p[min(p.size - 1, i + 2)]
-        val c1 = Offset(p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f)
-        val c2 = Offset(p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f)
-        path.cubicTo(c1.x, c1.y, c2.x, c2.y, p2.x, p2.y)
-    }
-    return path
-}
-
-@Composable
-private fun RecentRow(t: TransactionEntity, cat: Category?) {
-    val debit = t.direction == Direction.DEBIT
+private fun TransactionRow(txn: TransactionEntity, category: Category?) {
+    val debit = txn.direction == Direction.DEBIT
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        GradientAvatar(cat?.icon ?: t.counterparty.firstOrNull()?.uppercase() ?: "?", t.counterparty.hashCode(), 40.dp)
-        Spacer(Modifier.width(12.dp))
+        GradientAvatar(category?.icon ?: txn.counterparty.firstOrNull()?.uppercase() ?: "?", txn.counterparty.hashCode(), 42.dp)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(t.counterparty.ifBlank { "Unknown" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text((cat?.name ?: "Uncategorized") + " · " + epochToTime(t.timestamp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(txn.counterparty.ifBlank { "Unknown payment" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(epochToTime(txn.timestamp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text((if (debit) "−" else "+") + formatRupees(t.amount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (debit) MoneyTheme.direction.debit else MoneyTheme.direction.credit)
+        Text(
+            (if (debit) "-" else "+") + formatRupees(txn.amount),
+            style = MaterialTheme.typography.titleMedium,
+            color = if (debit) MoneyTheme.direction.debit else MoneyTheme.direction.credit,
+        )
     }
 }
 
 @Composable
-private fun HairRule() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outline))
+private fun WeeklyCard(weeklySpend: Double) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Weekly spending: ${formatRupees(weeklySpend)}", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(5.dp))
+            Text("You're staying on track with your weekly budget.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(Modifier.size(70.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(FlowNavy2, FlowNavy))), contentAlignment = Alignment.Center) {
+            Text("₹", color = FlowIncome, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
+        }
+    }
 }
 
-@Composable
-private fun EmptyHome() {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Text("No spending yet", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(6.dp))
-        Text("Make a UPI payment and FlowMoney will capture it automatically.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+private fun homeDemoTransactions(): List<TransactionEntity> {
+    val zone = ZoneId.systemDefault()
+    fun daysAgo(days: Long): Long = LocalDateTime.now().minusDays(days).atZone(zone).toInstant().toEpochMilli()
+    return listOf(
+        TransactionEntity(amount = 482.0, direction = Direction.DEBIT, counterparty = "Zomato order", sourceApp = "demo", timestamp = daysAgo(0), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 1250.0, direction = Direction.CREDIT, counterparty = "Received from Rohan", sourceApp = "demo", timestamp = daysAgo(1), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 299.0, direction = Direction.DEBIT, counterparty = "Spotify Subscription", sourceApp = "demo", timestamp = daysAgo(2), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 734.0, direction = Direction.DEBIT, counterparty = "Blinkit groceries", sourceApp = "demo", timestamp = daysAgo(3), rawNotificationText = "Demo transaction"),
+        TransactionEntity(amount = 650.0, direction = Direction.DEBIT, counterparty = "Sent to Aman", sourceApp = "demo", timestamp = daysAgo(4), rawNotificationText = "Demo transaction"),
+    )
 }

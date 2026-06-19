@@ -2,11 +2,15 @@ package com.moneytracker.ui.profile
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,8 +22,23 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -36,16 +55,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.moneytracker.ui.components.GlassCard
 import com.moneytracker.ui.home.HomeViewModel
 import com.moneytracker.ui.settings.SettingsViewModel
-import com.moneytracker.ui.theme.HeroBrush
+import com.moneytracker.ui.theme.FlowPrimary
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -55,108 +73,75 @@ private val sinceFmt = DateTimeFormatter.ofPattern("MMM yyyy")
 
 @Composable
 fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel = viewModel()) {
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val transactions by home.transactions.collectAsState()
     val lockEnabled by settings.appLockEnabled.collectAsState()
     val userName by settings.userName.collectAsState()
+    val monitoredApps by settings.monitoredApps.collectAsState()
     val scope = rememberCoroutineScope()
-    var confirmClear by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf(false) }
+    var loginPhone by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
 
     val accessGranted = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     val since = remember(transactions) {
         transactions.minOfOrNull { it.timestamp }?.let {
             Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(sinceFmt)
-        } ?: "today"
+        } ?: "Today"
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Spacer(Modifier.height(20.dp))
-        // Header (tap to edit name)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { editName = true }) {
-            Box(Modifier.size(64.dp).clip(CircleShape).background(HeroBrush), contentAlignment = Alignment.Center) {
-                Text(userName.firstOrNull()?.uppercase() ?: "🙂", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Header()
+        Spacer(Modifier.height(18.dp))
+        AccountHeader(userName, onEdit = { editName = true })
+        Spacer(Modifier.height(24.dp))
+
+        Section("Tracking") {
+            SettingRow(Icons.Filled.AccountBalanceWallet, "Transactions Tracked", "${transactions.size} payments captured")
+            SettingRow(Icons.Filled.Category, "Budget Categories", "Customize from the Budget tab")
+            SettingRow(Icons.Filled.Notifications, "Notification Capture", if (accessGranted) "Enabled for supported apps" else "Permission needed") {
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text(userName.ifBlank { "Set your name" }, style = MaterialTheme.typography.headlineMedium, maxLines = 1)
-                Text("Tap to edit · FlowMoney", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Text("✏️", style = MaterialTheme.typography.titleLarge)
         }
         Spacer(Modifier.height(18.dp))
-
-        // Stats
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("${transactions.size}", "Transactions\ntracked", Modifier.weight(1f))
-            StatCard(since, "Tracking\nsince", Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // Notification access
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Notification access", style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(2.dp))
-                    Text(if (accessGranted) "Enabled · capturing payments" else "Disabled · capture is off", style = MaterialTheme.typography.bodyMedium, color = if (accessGranted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
-                }
-                Box(Modifier.size(12.dp).clip(CircleShape).background(if (accessGranted) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error))
-            }
-            Spacer(Modifier.height(12.dp))
-            SettingRow("🔔", "Manage notification access") { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // Security
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("🔒", modifier = Modifier.width(34.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("App lock", style = MaterialTheme.typography.bodyLarge)
-                    Text("Require fingerprint / PIN to open", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MonitoredAppsSection(monitoredApps.filter { it.enabled })
+        Spacer(Modifier.height(18.dp))
+        Section("Account & Security") {
+            SettingRow(Icons.Filled.PhoneAndroid, "Mobile Login", "Add phone number and OTP") { loginPhone = true }
+            Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(Icons.Filled.Lock)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("App Lock", style = MaterialTheme.typography.labelLarge)
+                    Text("Fingerprint / Face ID", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = lockEnabled, onCheckedChange = { settings.setAppLockEnabled(it) })
             }
+            SettingRow(Icons.Filled.Security, "Privacy", "On-device only")
         }
-        Spacer(Modifier.height(16.dp))
-
-        // Data
-        GlassCard(Modifier.fillMaxWidth()) {
-            SettingRow("📤", "Export data (CSV)") {
+        Spacer(Modifier.height(18.dp))
+        Section("Data") {
+            SettingRow(Icons.Filled.Download, "Export Data", "CSV file") {
                 scope.launch {
                     val uri = settings.exportCsv()
-                    val share = Intent(Intent.ACTION_SEND).apply { type = "text/csv"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-                    context.startActivity(Intent.createChooser(share, "Export FlowMoney CSV"))
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/csv"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(share, "Export MoneyTracker CSV"))
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            SettingRow("✨", "Smart-categorize transactions") {
-                settings.smartCategorize { n ->
-                    android.widget.Toast.makeText(context, if (n == 0) "Nothing new to categorize" else "Categorized $n transactions ✨", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            SettingRow("🗑️", "Clear all data") { confirmClear = true }
+            SettingRow(Icons.Filled.Backup, "Backup", "Local backup coming soon")
+            SettingRow(Icons.Filled.Security, "Clear All Data", "Delete captured activity") { confirmClear = true }
         }
-        Spacer(Modifier.height(16.dp))
-
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text("About", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Text("FlowMoney · v1.0\nYour personal financial intelligence assistant. 100% on-device — no internet permission, ever.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Spacer(Modifier.height(120.dp))
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("Clear all data?") },
-            text = { Text("Permanently deletes all transactions and review items on this device. Categories and settings are kept.") },
-            confirmButton = { TextButton(onClick = { settings.clearAllData(); confirmClear = false }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
-        )
+        Spacer(Modifier.height(110.dp))
     }
 
     if (editName) {
@@ -164,27 +149,135 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
         AlertDialog(
             onDismissRequest = { editName = false },
             title = { Text("Your name") },
-            text = { OutlinedTextField(value = text, onValueChange = { text = it.take(24) }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it.take(24) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
             confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { settings.setUserName(text.trim()); editName = false }) { Text("Save") } },
             dismissButton = { TextButton(onClick = { editName = false }) { Text("Cancel") } },
         )
     }
+
+    if (loginPhone) {
+        var phone by remember { mutableStateOf("") }
+        var otp by remember { mutableStateOf("") }
+        var sent by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { loginPhone = false },
+            title = { Text("Mobile login") },
+            text = {
+                Column {
+                    OutlinedTextField(value = phone, onValueChange = { phone = it.filter(Char::isDigit).take(10) }, label = { Text("Mobile number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    AnimatedVisibility(sent) {
+                        Column {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(value = otp, onValueChange = { otp = it.filter(Char::isDigit).take(6) }, label = { Text("OTP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("OTP sharing is mocked for now. Backend SMS login can be connected later.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = phone.length == 10 && (!sent || otp.length >= 4), onClick = {
+                    if (!sent) sent = true else loginPhone = false
+                }) { Text(if (sent) "Verify" else "Send OTP") }
+            },
+            dismissButton = { TextButton(onClick = { loginPhone = false }) { Text("Cancel") } },
+        )
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear all data?") },
+            text = { Text("This permanently deletes all transactions and review items on this device.") },
+            confirmButton = { TextButton(onClick = { settings.clearAllData(); confirmClear = false }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatCard(value: String, label: String, modifier: Modifier = Modifier) {
-    GlassCard(modifier, padding = 16.dp) {
-        Text(value, style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MonitoredAppsSection(apps: List<com.moneytracker.data.entity.MonitoredAppEntity>) {
+    var expanded by remember { mutableStateOf(false) }
+    Section("Monitored Apps") {
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBubble(Icons.Filled.Notifications)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text("${apps.size} apps enabled", style = MaterialTheme.typography.labelLarge)
+                Text("UPI, banks, food, grocery, shopping, travel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(if (expanded) "Hide" else "View", style = MaterialTheme.typography.labelLarge, color = FlowPrimary)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = if (expanded) 10.dp else 0.dp)) {
+            listOf("UPI", "Banks", "Food", "Grocery", "Shopping", "Travel", "Health", "Subscriptions").forEach {
+                AssistChip(onClick = {}, label = { Text(it) })
+            }
+        }
+        AnimatedVisibility(expanded) {
+            Column {
+                apps.sortedBy { it.displayName }.forEachIndexed { index, app ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(app.displayName, style = MaterialTheme.typography.labelLarge)
+                            Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (index < apps.lastIndex) HorizontalDivider(thickness = 0.5.dp)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SettingRow(emoji: String, title: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, modifier = Modifier.width(34.dp))
-        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Header() {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBackIos, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Text("Account", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+        Spacer(Modifier.width(18.dp))
+    }
+}
+
+@Composable
+private fun AccountHeader(name: String, onEdit: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onEdit), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(Color(0xFFEAF1FF)), contentAlignment = Alignment.Center) {
+            Text(name.firstOrNull()?.uppercase() ?: "M", style = MaterialTheme.typography.displayMedium, color = FlowPrimary)
+            Box(Modifier.align(Alignment.BottomEnd).size(17.dp).clip(CircleShape).background(FlowPrimary))
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(name.ifBlank { "Set your name" }, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+        Text("moneytracker@local.app", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(horizontal = 14.dp, vertical = 6.dp), content = content)
+    }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBubble(icon)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun IconBubble(icon: ImageVector) {
+    Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFFEAF1FF)), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = FlowPrimary, modifier = Modifier.size(17.dp))
     }
 }
