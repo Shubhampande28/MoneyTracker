@@ -27,18 +27,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,10 +59,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneytracker.analysis.SpendingAnalytics
 import com.moneytracker.data.entity.Direction
 import com.moneytracker.ui.epochToLocalDate
 import com.moneytracker.ui.formatRupees
 import com.moneytracker.ui.theme.FlowChartPalette
+import com.moneytracker.ui.theme.FlowPrimary
+import java.time.LocalDate
 import java.time.YearMonth
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -71,11 +74,14 @@ fun InsightsScreen(vm: InsightsViewModel = viewModel()) {
     val transactions by vm.transactions.collectAsState()
     val categories by vm.categories.collectAsState()
     val budgets by vm.budgets.collectAsState()
-    val hasRealData = transactions.isNotEmpty()
+    val monthlyBudget by vm.monthlyBudget.collectAsState()
+    var showBudgetDialog by remember { mutableStateOf(false) }
     val month = YearMonth.now()
     val currentDebits = remember(transactions) {
         transactions.filter { it.direction == Direction.DEBIT && YearMonth.from(epochToLocalDate(it.timestamp)) == month }
     }
+    val monthSpent = remember(currentDebits) { currentDebits.sumOf { it.amount } }
+    val forecast = remember(currentDebits) { SpendingAnalytics.forecast(currentDebits, LocalDate.now()) }
     val actualByCategory = remember(currentDebits) { currentDebits.groupBy { it.categoryId }.mapValues { it.value.sumOf { txn -> txn.amount } } }
     val dbBudgets = remember(budgets, categories) {
         val names = categories.associateBy { it.id }
@@ -90,12 +96,12 @@ fun InsightsScreen(vm: InsightsViewModel = viewModel()) {
             )
         }
     }
-    val items = if (dbBudgets.isNotEmpty()) dbBudgets else demoBudgets()
-    var selected by remember { mutableStateOf(items.first()) }
+    val items = dbBudgets
+    var selected by remember { mutableStateOf<BudgetItem?>(items.firstOrNull()) }
     var customName by remember { mutableStateOf("") }
     var customLimit by remember { mutableStateOf("") }
     LaunchedEffect(items) {
-        if (items.none { it.name == selected.name }) selected = items.first()
+        if (selected == null || items.none { it.name == selected?.name }) selected = items.firstOrNull()
     }
 
     Column(
@@ -104,11 +110,17 @@ fun InsightsScreen(vm: InsightsViewModel = viewModel()) {
     ) {
         Spacer(Modifier.height(4.dp))
         Text("Budget Planning", style = MaterialTheme.typography.headlineMedium)
-        Text(if (hasRealData) "Budget vs actual for this month" else "Demo view until transactions arrive", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Budget vs actual for this month", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        BudgetVsActualCard(selected)
+        MonthlyPaceCard(spent = monthSpent, budget = monthlyBudget, forecast = forecast) { showBudgetDialog = true }
+
+        selected?.let { BudgetVsActualCard(it) } ?: EmptyBudgetCard()
         Text("Budget Categories", style = MaterialTheme.typography.titleMedium)
-        BudgetGrid(items, selected) { selected = it }
+        if (items.isEmpty()) {
+            Text("No budgets yet. Add one below or pick a suggestion.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            BudgetGrid(items, selected) { selected = it }
+        }
         CustomizeBudgetCard(
             name = customName,
             limit = customLimit,
@@ -131,6 +143,79 @@ fun InsightsScreen(vm: InsightsViewModel = viewModel()) {
         }
         Spacer(Modifier.height(112.dp))
     }
+
+    if (showBudgetDialog) {
+        MonthlyBudgetDialog(
+            current = monthlyBudget,
+            onSave = { vm.setMonthlyBudget(it); showBudgetDialog = false },
+            onDismiss = { showBudgetDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun MonthlyPaceCard(spent: Double, budget: Double, forecast: Double, onEdit: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Monthly budget", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (budget > 0) "Projected month-end vs your target" else "Set an overall monthly spending target",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onEdit) { Text(if (budget > 0) "Edit" else "Set") }
+        }
+        if (budget > 0) {
+            Spacer(Modifier.height(14.dp))
+            val ratio = (spent / budget).toFloat().coerceIn(0f, 1f)
+            val over = spent > budget
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                Box(Modifier.fillMaxWidth(ratio).height(8.dp).background(if (over) MaterialTheme.colorScheme.error else FlowPrimary))
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Metric("Spent", formatRupees(spent), if (over) MaterialTheme.colorScheme.error else FlowChartPalette[1])
+                Metric("Projected", formatRupees(forecast), if (forecast > budget) MaterialTheme.colorScheme.error else FlowChartPalette[0])
+                Metric("Target", formatRupees(budget), FlowPrimary)
+            }
+            Spacer(Modifier.height(12.dp))
+            val onTrack = forecast <= budget * 1.02
+            Text(
+                if (onTrack) "✅ On track to stay within budget"
+                else "⚠️ On pace to exceed by ${formatRupees(forecast - budget)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (onTrack) FlowChartPalette[1] else MaterialTheme.colorScheme.error,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MonthlyBudgetDialog(current: Double, onSave: (Double) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(if (current > 0) current.toLong().toString() else "") }
+    val amount = text.replace(",", "").toDoubleOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Monthly budget") },
+        text = {
+            Column {
+                Text("Set an overall monthly spending target. Leave empty (or 0) to remove it.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Target (₹)") },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(amount ?: 0.0) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 private data class BudgetItem(val name: String, val budget: Double, val actual: Double, val icon: ImageVector, val color: Color)
@@ -186,12 +271,12 @@ private fun Metric(label: String, value: String, color: Color) {
 }
 
 @Composable
-private fun BudgetGrid(items: List<BudgetItem>, selected: BudgetItem, onSelect: (BudgetItem) -> Unit) {
+private fun BudgetGrid(items: List<BudgetItem>, selected: BudgetItem?, onSelect: (BudgetItem) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { item ->
-                    BudgetTile(item, selected.name == item.name, Modifier.weight(1f)) { onSelect(item) }
+                    BudgetTile(item, selected?.name == item.name, Modifier.weight(1f)) { onSelect(item) }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -246,15 +331,14 @@ private fun CustomizeBudgetCard(name: String, limit: String, onName: (String) ->
     }
 }
 
-private fun demoBudgets() = listOf(
-    BudgetItem("Grocery", 9000.0, 6280.0, Icons.Filled.ShoppingBasket, FlowChartPalette[1]),
-    BudgetItem("Light bill", 2500.0, 1840.0, Icons.Filled.Bolt, FlowChartPalette[2]),
-    BudgetItem("Petrol", 5000.0, 5450.0, Icons.Filled.LocalGasStation, FlowChartPalette[3]),
-    BudgetItem("Picing", 1800.0, 720.0, Icons.Filled.Fastfood, FlowChartPalette[4]),
-    BudgetItem("Internet", 1200.0, 999.0, Icons.Filled.Wifi, FlowChartPalette[5]),
-    BudgetItem("Pet care", 3000.0, 1280.0, Icons.Filled.Pets, FlowChartPalette[6]),
-    BudgetItem("Travel", 7000.0, 3250.0, Icons.Filled.DirectionsCar, FlowChartPalette[0]),
-)
+@Composable
+private fun EmptyBudgetCard() {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(18.dp)) {
+        Text("No budget selected", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Text("Create a budget to see actual spending plotted against your limit.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 
 private fun budgetSuggestions() = listOf(
     "Grocery" to 9000.0,

@@ -12,6 +12,9 @@ interface UnparsedNotificationDao {
     @Insert
     suspend fun insert(notification: UnparsedNotification): Long
 
+    @Query("SELECT COUNT(*) FROM unparsed_notifications WHERE source_app = :sourceApp AND raw_text = :rawText AND timestamp = :timestamp")
+    suspend fun countDuplicate(sourceApp: String, rawText: String, timestamp: Long): Int
+
     /** Active (not yet reviewed) items, newest first — drives the Review screen. */
     @Query("SELECT * FROM unparsed_notifications WHERE dismissed = 0 ORDER BY timestamp DESC")
     fun observeActive(): Flow<List<UnparsedNotification>>

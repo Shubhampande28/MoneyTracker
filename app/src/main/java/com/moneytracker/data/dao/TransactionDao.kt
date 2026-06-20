@@ -26,6 +26,12 @@ interface TransactionDao {
     @Insert
     suspend fun insert(transaction: TransactionEntity): Long
 
+    @Insert
+    suspend fun insertAll(transactions: List<TransactionEntity>)
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE source_app = :sourceApp AND raw_notification_text = :rawText AND timestamp = :timestamp")
+    suspend fun countDuplicate(sourceApp: String, rawText: String, timestamp: Long): Int
+
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
 
@@ -38,6 +44,16 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET counterparty = :name WHERE id = :id")
     suspend fun setCounterparty(id: Long, name: String)
+
+    /** Edit the money fields of a captured/manual transaction (used by the detail sheet). */
+    @Query("UPDATE transactions SET amount = :amount, direction = :direction WHERE id = :id")
+    suspend fun setAmountDirection(id: Long, amount: Double, direction: Direction)
+
+    @Query("UPDATE transactions SET timestamp = :timestamp WHERE id = :id")
+    suspend fun setTimestamp(id: Long, timestamp: Long)
+
+    @Query("UPDATE transactions SET note = :note WHERE id = :id")
+    suspend fun setNote(id: Long, note: String?)
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)

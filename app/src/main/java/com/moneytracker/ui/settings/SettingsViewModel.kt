@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.moneytracker.data.BackupManager
 import com.moneytracker.data.MoneyRepository
 import com.moneytracker.data.PreferencesRepository
 import com.moneytracker.data.ThemeMode
@@ -98,4 +99,34 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         if (value.contains(',') || value.contains('"') || value.contains('\n')) {
             "\"" + value.replace("\"", "\"\"") + "\""
         } else value
+
+    // ── JSON backup / restore ─────────────────────────────────────────────────────────────
+
+    /** Writes a full JSON backup to the cache and returns a shareable content Uri. */
+    suspend fun exportJson(): Uri = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val backup = repo.backup()
+        val json = BackupManager.toJson(backup.categories, backup.budgets, backup.transactions)
+        val dir = File(app.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, "moneytracker_backup.json")
+        file.writeText(json)
+        FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", file)
+    }
+
+    /**
+     * Reads a backup document from [uri] and replaces all data with it. Returns the number of
+     * restored transactions on success, or null if the file could not be read/parsed.
+     */
+    fun importJson(uri: Uri, onDone: (Int?) -> Unit) = viewModelScope.launch {
+        val restored = withContext(Dispatchers.IO) {
+            runCatching {
+                val app = getApplication<Application>()
+                val json = app.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                    ?: return@runCatching null
+                val backup = BackupManager.fromJson(json)
+                repo.restore(backup)
+            }.getOrNull()
+        }
+        onDone(restored)
+    }
 }

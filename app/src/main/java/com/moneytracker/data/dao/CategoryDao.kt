@@ -34,4 +34,7 @@ interface CategoryDao {
 
     @Query("SELECT id FROM categories WHERE name = :name LIMIT 1")
     suspend fun idByName(name: String): Long?
+
+    @Query("DELETE FROM categories")
+    suspend fun clear()
 }

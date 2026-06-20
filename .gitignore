@@ -13,6 +13,7 @@ build/
 # Gradle
 .gradle/
 /local.properties
+.kotlin/
 
 # IntelliJ / Android Studio
 *.iml

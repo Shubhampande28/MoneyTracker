@@ -10,6 +10,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
@@ -74,6 +75,24 @@ object NudgeEngine {
         // 3) Subscriptions.
         if (subscriptions.isNotEmpty()) {
             out += Nudge("🔁", "${subscriptions.size} subscriptions", "About ${money(SubscriptionDetector.monthlyTotal(subscriptions))}/month", NudgeTone.NEUTRAL)
+        }
+
+        // 3b) Upcoming renewal within the next 5 days.
+        subscriptions
+            .filter { val d = dateOf(it.nextChargeEstimate); !d.isBefore(today) && !d.isAfter(today.plusDays(5)) }
+            .minByOrNull { it.nextChargeEstimate }
+            ?.let { sub ->
+                val whenText = when (val days = ChronoUnit.DAYS.between(today, dateOf(sub.nextChargeEstimate))) {
+                    0L -> "today"
+                    1L -> "tomorrow"
+                    else -> "in $days days"
+                }
+                out += Nudge("📅", "Renewal coming up", "${sub.merchant} · ${money(sub.monthlyAmount)} $whenText", NudgeTone.WARNING)
+            }
+
+        // 3c) A subscription whose price went up.
+        subscriptions.filter { it.priceIncreased }.maxByOrNull { it.monthlyAmount - it.firstAmount }?.let { sub ->
+            out += Nudge("📈", "Subscription price up", "${sub.merchant} rose from ${money(sub.firstAmount)} to ${money(sub.monthlyAmount)}", NudgeTone.WARNING)
         }
 
         // 4) Top category this month.

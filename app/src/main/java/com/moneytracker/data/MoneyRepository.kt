@@ -60,6 +60,19 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun renameCounterparty(id: Long, name: String) =
         db.transactionDao().setCounterparty(id, name)
 
+    /** Edit the amount, direction, date and note of an existing transaction. */
+    suspend fun updateTransactionDetails(
+        id: Long,
+        amount: Double,
+        direction: Direction,
+        timestamp: Long,
+        note: String?,
+    ) {
+        db.transactionDao().setAmountDirection(id, amount, direction)
+        db.transactionDao().setTimestamp(id, timestamp)
+        db.transactionDao().setNote(id, note)
+    }
+
     /**
      * Assign a category to a transaction AND remember the rule so the same merchant is
      * auto-categorized in future. Also back-fills other uncategorized rows of that merchant.
@@ -130,6 +143,31 @@ class MoneyRepository(private val db: AppDatabase) {
     suspend fun clearAllData() {
         db.transactionDao().clear()
         db.unparsedNotificationDao().clear()
+    }
+
+    /** Snapshot of all financial data for a JSON backup. */
+    suspend fun backup(): BackupManager.Backup =
+        BackupManager.Backup(
+            categories = db.categoryDao().getAll(),
+            budgets = db.budgetDao().getAll(),
+            transactions = db.transactionDao().getAll(),
+        )
+
+    /**
+     * Replace all financial data with a restored backup. Categories/budgets/transactions are
+     * cleared and re-inserted with their original ids so references stay valid. Returns the
+     * number of transactions restored.
+     */
+    suspend fun restore(backup: BackupManager.Backup): Int {
+        db.transactionDao().clear()
+        db.budgetDao().clear()
+        db.categoryDao().clear()
+        db.unparsedNotificationDao().clear()
+        if (backup.categories.isNotEmpty()) db.categoryDao().insertAll(backup.categories)
+        else db.categoryDao().insertAll(DefaultData.categories)
+        backup.budgets.forEach { db.budgetDao().upsert(it) }
+        if (backup.transactions.isNotEmpty()) db.transactionDao().insertAll(backup.transactions)
+        return backup.transactions.size
     }
 
     companion object {

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moneytracker.analysis.Subscription
 import com.moneytracker.analysis.SubscriptionDetector
 import com.moneytracker.data.entity.Direction
 import com.moneytracker.ui.epochToLocalDate
@@ -45,39 +46,23 @@ import com.moneytracker.ui.insights.InsightsViewModel
 import com.moneytracker.ui.theme.FlowChartPalette
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.roundToInt
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun AnalyticsScreen(vm: InsightsViewModel = viewModel()) {
     val transactions by vm.transactions.collectAsState()
     val month = YearMonth.now()
-    val hasRealData = transactions.isNotEmpty()
     val monthTxns = remember(transactions) { transactions.filter { YearMonth.from(epochToLocalDate(it.timestamp)) == month } }
     val debits = monthTxns.filter { it.direction == Direction.DEBIT }
-    val daily = remember(debits, hasRealData) {
-        if (!hasRealData) {
-            listOf(
-                listOf(210.0, 70.0, 50.0, 90.0),
-                listOf(150.0, 55.0, 35.0, 70.0),
-                listOf(260.0, 95.0, 65.0, 120.0),
-                listOf(190.0, 80.0, 45.0, 85.0),
-                listOf(140.0, 60.0, 35.0, 70.0),
-                listOf(230.0, 85.0, 55.0, 110.0),
-                listOf(200.0, 75.0, 45.0, 95.0),
-            )
-        } else {
-            val start = LocalDate.now().minusDays(6)
-            (0..6).map { off ->
-                val d = start.plusDays(off.toLong())
-                val day = debits.filter { epochToLocalDate(it.timestamp) == d }
-                val total = day.sumOf { it.amount }
-                listOf(total * 0.42, total * 0.22, total * 0.18, total * 0.18)
-            }
+    val daily = remember(debits) {
+        val start = LocalDate.now().minusDays(6)
+        (0..6).map { off ->
+            val d = start.plusDays(off.toLong())
+            listOf(debits.filter { epochToLocalDate(it.timestamp) == d }.sumOf { it.amount })
         }
     }
-    val subs = remember(transactions, hasRealData) {
-        if (hasRealData) SubscriptionDetector.detect(transactions.filter { it.direction == Direction.DEBIT }).map { it.merchant to it.monthlyAmount }
-        else listOf("Spotify Subscription" to 5.99, "Youtube Membership" to 13.99, "Google Workspace" to 8.40)
+    val subs = remember(transactions) {
+        SubscriptionDetector.detect(transactions.filter { it.direction == Direction.DEBIT })
     }
 
     Column(
@@ -86,7 +71,7 @@ fun AnalyticsScreen(vm: InsightsViewModel = viewModel()) {
     ) {
         Spacer(Modifier.height(4.dp))
         Text("Analytics", style = MaterialTheme.typography.headlineMedium)
-        Text(if (hasRealData) "Charts from tracked payments" else "Mock analytics until payments are captured", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Charts from tracked payments", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         DailyExpenseCard(daily)
         SpendRhythmCard(daily)
@@ -103,9 +88,6 @@ private fun DashboardCard(title: String, subtitle: String, content: @Composable 
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Box(Modifier.clip(RoundedCornerShape(7.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text("View Report", style = MaterialTheme.typography.labelSmall)
-            }
         }
         Spacer(Modifier.height(14.dp))
         content()
@@ -115,10 +97,17 @@ private fun DashboardCard(title: String, subtitle: String, content: @Composable 
 @Composable
 private fun DailyExpenseCard(days: List<List<Double>>) {
     DashboardCard("Daily Expense", "Last 7 days by category") {
+        val totalSpend = days.sumOf { it.sum() }
+        if (totalSpend <= 0.0) {
+            Text("No expenses captured yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Text("Payments captured from notifications or added manually will appear here.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@DashboardCard
+        }
         val max = days.maxOf { it.sum() }.coerceAtLeast(1.0)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Column {
-                Text(formatRupees(days.sumOf { it.sum() }), style = MaterialTheme.typography.displayMedium)
+                Text(formatRupees(totalSpend), style = MaterialTheme.typography.displayMedium)
                 Text("Total tracked spend", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text("Peak ${formatRupees(max)}", style = MaterialTheme.typography.labelLarge, color = FlowChartPalette[3])
@@ -145,7 +134,7 @@ private fun DailyExpenseCard(days: List<List<Double>>) {
                 }
             }
         }
-        Legend(listOf("Food" to FlowChartPalette[0], "Grocery" to FlowChartPalette[1], "Shopping" to FlowChartPalette[3], "Transport" to FlowChartPalette[2]))
+        Legend(listOf("Spend" to FlowChartPalette[0]))
     }
 }
 
@@ -153,6 +142,10 @@ private fun DailyExpenseCard(days: List<List<Double>>) {
 private fun SpendRhythmCard(days: List<List<Double>>) {
     DashboardCard("Spend Rhythm", "Budget pressure line") {
         val totals = days.map { it.sum() }
+        if (totals.sum() <= 0.0) {
+            Text("No spend rhythm yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@DashboardCard
+        }
         val max = totals.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
         Canvas(Modifier.fillMaxWidth().height(118.dp)) {
             val step = size.width / (totals.lastIndex.coerceAtLeast(1))
@@ -167,39 +160,38 @@ private fun SpendRhythmCard(days: List<List<Double>>) {
     }
 }
 
-@Composable
-private fun OldDailyExpenseCardUnused(days: List<List<Double>>) {
-    DashboardCard("Daily Expense", "Data from 1-12 Apr, 2024") {
-        val max = days.maxOf { it.sum() }.coerceAtLeast(1.0)
-        Row(Modifier.fillMaxWidth().height(130.dp), horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.Bottom) {
-            days.forEach { stacks ->
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)), verticalArrangement = Arrangement.Bottom) {
-                        stacks.forEachIndexed { i, amount ->
-                            Box(Modifier.fillMaxWidth().height((amount / max * 108).toFloat().dp.coerceAtLeast(4.dp)).background(FlowChartPalette[i % 4]))
-                        }
-                    }
-                }
-            }
-        }
-        Legend(listOf("Food" to FlowChartPalette[0], "Grocery" to FlowChartPalette[1], "Shopping" to FlowChartPalette[3], "Transport" to FlowChartPalette[2]))
-    }
-}
+private val subDateFmt = DateTimeFormatter.ofPattern("dd MMM yyyy")
 
 @Composable
-private fun SubscriptionList(items: List<Pair<String, Double>>) {
+private fun SubscriptionList(items: List<Subscription>) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.take(4).forEachIndexed { index, item ->
+        if (items.isEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(18.dp)) {
+                Text("Subscriptions", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                Text("No recurring subscriptions detected yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items.take(6).forEachIndexed { index, sub ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(FlowChartPalette[index % FlowChartPalette.size].copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                     Icon(if (index == 1) Icons.Filled.PlayArrow else Icons.Filled.Work, contentDescription = null, tint = FlowChartPalette[index % FlowChartPalette.size])
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(item.first, style = MaterialTheme.typography.labelLarge)
-                    Text("Apr 03, 2024", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(sub.merchant, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Next ~ ${epochToLocalDate(sub.nextChargeEstimate).format(subDateFmt)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(formatRupees(item.second), style = MaterialTheme.typography.labelLarge)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatRupees(sub.monthlyAmount), style = MaterialTheme.typography.labelLarge)
+                    if (sub.priceIncreased) {
+                        Text("▲ from ${formatRupees(sub.firstAmount)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }

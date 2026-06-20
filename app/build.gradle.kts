@@ -60,6 +60,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    // Make exported Room schemas available to instrumented migration tests (not the release APK).
+    sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
     buildFeatures {
         compose = true
         buildConfig = true
@@ -69,6 +71,11 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+}
+
+ksp {
+    // Emit Room schema JSON to app/schemas for version-controlled migration history.
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {

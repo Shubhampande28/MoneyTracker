@@ -2,6 +2,7 @@ package com.moneytracker.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -18,6 +19,7 @@ class PreferencesRepository(private val context: Context) {
     private val themeKey = stringPreferencesKey("theme_mode")
     private val lockKey = booleanPreferencesKey("app_lock_enabled")
     private val nameKey = stringPreferencesKey("user_name")
+    private val monthlyBudgetKey = doublePreferencesKey("monthly_budget")
 
     /** Empty string until the user sets their name. */
     val userName: Flow<String> = context.dataStore.data.map { it[nameKey] ?: "" }
@@ -39,5 +41,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setAppLockEnabled(enabled: Boolean) {
         context.dataStore.edit { it[lockKey] = enabled }
+    }
+
+    /** Overall monthly spending target across all categories. 0.0 means "not set". */
+    val monthlyBudget: Flow<Double> = context.dataStore.data.map { it[monthlyBudgetKey] ?: 0.0 }
+
+    suspend fun setMonthlyBudget(amount: Double) {
+        context.dataStore.edit {
+            if (amount > 0.0) it[monthlyBudgetKey] = amount else it.remove(monthlyBudgetKey)
+        }
     }
 }

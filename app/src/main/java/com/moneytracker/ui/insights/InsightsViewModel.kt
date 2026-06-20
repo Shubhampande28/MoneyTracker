@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.moneytracker.data.MoneyRepository
+import com.moneytracker.data.PreferencesRepository
 import com.moneytracker.data.entity.Budget
 import com.moneytracker.data.entity.Category
 import com.moneytracker.data.entity.TransactionEntity
@@ -15,9 +16,16 @@ import kotlinx.coroutines.launch
 
 class InsightsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = MoneyRepository(app)
+    private val prefs = PreferencesRepository(app)
 
     val transactions: StateFlow<List<TransactionEntity>> =
         repo.transactions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Overall monthly spend target (0.0 = not set). */
+    val monthlyBudget: StateFlow<Double> =
+        prefs.monthlyBudget.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0.0)
+
+    fun setMonthlyBudget(amount: Double) = viewModelScope.launch { prefs.setMonthlyBudget(amount) }
 
     val categories: StateFlow<List<Category>> =
         repo.categories.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

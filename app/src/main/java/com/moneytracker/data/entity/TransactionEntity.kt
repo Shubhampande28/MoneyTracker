@@ -45,4 +45,8 @@ data class TransactionEntity(
     /** Full original notification text, kept for re-parsing/debugging. */
     @ColumnInfo(name = "raw_notification_text")
     val rawNotificationText: String,
+
+    /** Optional free-text note the user can attach when editing a transaction. */
+    @ColumnInfo(name = "note")
+    val note: String? = null,
 )

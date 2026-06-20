@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.moneytracker.data.dao.BudgetDao
 import com.moneytracker.data.dao.CategoryDao
 import com.moneytracker.data.dao.MerchantRuleDao
@@ -27,8 +29,8 @@ import com.moneytracker.data.entity.UnparsedNotification
         MerchantRule::class,
         Budget::class,
     ],
-    version = 3,
-    exportSchema = false,
+    version = 4,
+    exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
@@ -49,11 +51,26 @@ abstract class AppDatabase : RoomDatabase() {
                 INSTANCE ?: build(context.applicationContext).also { INSTANCE = it }
             }
 
+        /**
+         * v3 → v4: adds the nullable `note` column to `transactions`. Captured history can never
+         * be re-derived (the source notifications are gone), so we migrate in place instead of
+         * dropping the database. Add a new `Migration` here for every future schema change.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN note TEXT")
+            }
+        }
+
+        /** All migrations, in order. Kept in one place so [build] and tests stay in sync. */
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_3_4)
+
         private fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "moneytracker.db")
-                // Schema changes during development simply rebuild the local DB. Captured data
-                // is re-derived from notifications going forward; nothing leaves the device.
-                .fallbackToDestructiveMigration()
+                // Real migrations preserve captured transactions across app updates. A destructive
+                // downgrade is only tolerated if the user somehow installs an older build.
+                .addMigrations(*ALL_MIGRATIONS)
+                .fallbackToDestructiveMigrationOnDowngrade()
                 .build()
 
         /**

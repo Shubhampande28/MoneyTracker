@@ -45,6 +45,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.renameCounterparty(id, name) }
     }
 
+    /** Edit amount / direction / date / note of an existing transaction. */
+    fun editTransaction(id: Long, amount: Double, direction: Direction, timestamp: Long, note: String?) {
+        viewModelScope.launch { repo.updateTransactionDetails(id, amount, direction, timestamp, note) }
+    }
+
     fun addManual(amount: Double, direction: Direction, merchant: String, categoryId: Long?) {
         viewModelScope.launch {
             repo.addManualTransaction(amount, direction, merchant, categoryId, System.currentTimeMillis())

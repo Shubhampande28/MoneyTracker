@@ -262,4 +262,29 @@ class TransactionParserTest {
         )
         assertTrue(result is ParseResult.Unparsed)
     }
+
+    // ── Amount disambiguation: transacted amount vs balance, shorthand suffixes ────────────
+
+    @Test
+    fun picks_transacted_amount_not_account_balance() {
+        // Two figures: the debit (750) and the available balance (12,000). We want the debit.
+        val t = parsed("Bank", "Rs 750 debited from a/c XX1234. Avail bal Rs 12,000.")
+        assertEquals(750.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+    }
+
+    @Test
+    fun parses_k_shorthand_amount() {
+        val t = parsed("₹1.2K paid to Swiggy")
+        assertEquals(1200.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+        assertEquals("Swiggy", t.counterparty)
+    }
+
+    @Test
+    fun parses_lakh_shorthand_amount() {
+        val t = parsed("Rs 2L debited for loan EMI")
+        assertEquals(200000.0, t.amount, 0.001)
+        assertEquals(Direction.DEBIT, t.direction)
+    }
 }

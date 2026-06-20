@@ -2,6 +2,9 @@ package com.moneytracker.ui.profile
 
 import android.content.Intent
 import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,9 +36,8 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -80,8 +82,18 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
     val monitoredApps by settings.monitoredApps.collectAsState()
     val scope = rememberCoroutineScope()
     var editName by remember { mutableStateOf(false) }
-    var loginPhone by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) settings.importJson(uri) { count ->
+            Toast.makeText(
+                context,
+                if (count == null) "Couldn't restore — invalid backup file" else "Restored $count transactions ✅",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
 
     val accessGranted = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
     val since = remember(transactions) {
@@ -114,7 +126,6 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
         MonitoredAppsSection(monitoredApps.filter { it.enabled })
         Spacer(Modifier.height(18.dp))
         Section("Account & Security") {
-            SettingRow(Icons.Filled.PhoneAndroid, "Mobile Login", "Add phone number and OTP") { loginPhone = true }
             Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBubble(Icons.Filled.Lock)
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -138,7 +149,18 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
                     context.startActivity(Intent.createChooser(share, "Export MoneyTracker CSV"))
                 }
             }
-            SettingRow(Icons.Filled.Backup, "Backup", "Local backup coming soon")
+            SettingRow(Icons.Filled.Backup, "Backup", "Full restorable JSON backup") {
+                scope.launch {
+                    val uri = settings.exportJson()
+                    val share = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(share, "Back up MoneyTracker data"))
+                }
+            }
+            SettingRow(Icons.Filled.Restore, "Restore", "Replace data from a backup file") { confirmRestore = true }
             SettingRow(Icons.Filled.Security, "Clear All Data", "Delete captured activity") { confirmClear = true }
         }
         Spacer(Modifier.height(110.dp))
@@ -155,32 +177,18 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
         )
     }
 
-    if (loginPhone) {
-        var phone by remember { mutableStateOf("") }
-        var otp by remember { mutableStateOf("") }
-        var sent by remember { mutableStateOf(false) }
+    if (confirmRestore) {
         AlertDialog(
-            onDismissRequest = { loginPhone = false },
-            title = { Text("Mobile login") },
-            text = {
-                Column {
-                    OutlinedTextField(value = phone, onValueChange = { phone = it.filter(Char::isDigit).take(10) }, label = { Text("Mobile number") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    AnimatedVisibility(sent) {
-                        Column {
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(value = otp, onValueChange = { otp = it.filter(Char::isDigit).take(6) }, label = { Text("OTP") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text("OTP sharing is mocked for now. Backend SMS login can be connected later.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Restore from backup?") },
+            text = { Text("This replaces all current transactions, categories and budgets with the contents of the backup file you pick. This can't be undone.") },
             confirmButton = {
-                TextButton(enabled = phone.length == 10 && (!sent || otp.length >= 4), onClick = {
-                    if (!sent) sent = true else loginPhone = false
-                }) { Text(if (sent) "Verify" else "Send OTP") }
+                TextButton(onClick = {
+                    confirmRestore = false
+                    restoreLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
+                }) { Text("Choose file") }
             },
-            dismissButton = { TextButton(onClick = { loginPhone = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Cancel") } },
         )
     }
 
@@ -210,7 +218,9 @@ private fun MonitoredAppsSection(apps: List<com.moneytracker.data.entity.Monitor
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = if (expanded) 10.dp else 0.dp)) {
             listOf("UPI", "Banks", "Food", "Grocery", "Shopping", "Travel", "Health", "Subscriptions").forEach {
-                AssistChip(onClick = {}, label = { Text(it) })
+                Box(Modifier.clip(RoundedCornerShape(999.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         AnimatedVisibility(expanded) {
@@ -271,7 +281,9 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onCli
             Text(title, style = MaterialTheme.typography.labelLarge)
             Text(subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        if (onClick != null) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        }
     }
 }
 

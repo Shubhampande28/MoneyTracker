@@ -52,8 +52,6 @@ import com.moneytracker.ui.epochToTime
 import com.moneytracker.ui.formatRupees
 import com.moneytracker.ui.home.HomeViewModel
 import com.moneytracker.ui.theme.MoneyTheme
-import java.time.LocalDateTime
-import java.time.ZoneId
 
 @Composable
 fun TransactionsScreen(
@@ -68,15 +66,18 @@ fun TransactionsScreen(
     var query by remember { mutableStateOf("") }
     var detailFor by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    val displayTransactions = if (transactions.isEmpty()) remember { demoTransactions() } else transactions
-    val visible = remember(displayTransactions, query, directionFilter) {
-        displayTransactions.filter { txn ->
-            (directionFilter == null || txn.direction == directionFilter) &&
-            query.isBlank() ||
-                ((directionFilter == null || txn.direction == directionFilter) &&
-                    (txn.counterparty.contains(query, ignoreCase = true) ||
-                        formatRupees(txn.amount).contains(query)))
-        }.sortedByDescending { it.timestamp }
+    val visible = remember(transactions, query, directionFilter) {
+        val q = query.trim()
+        transactions.asSequence()
+            .filter { directionFilter == null || it.direction == directionFilter }
+            .filter {
+                q.isBlank() ||
+                    it.counterparty.contains(q, ignoreCase = true) ||
+                    it.note?.contains(q, ignoreCase = true) == true ||
+                    formatRupees(it.amount).contains(q)
+            }
+            .sortedByDescending { it.timestamp }
+            .toList()
     }
     val grouped = remember(visible) {
         visible.groupBy { epochToLocalDate(it.timestamp) }.toList().sortedByDescending { it.first }
@@ -121,6 +122,9 @@ fun TransactionsScreen(
             categories = categories,
             onPickCategory = { vm.categorize(live, it) },
             onRename = { vm.rename(live.id, it) },
+            onSaveEdits = { amount, direction, timestamp, note ->
+                vm.editTransaction(live.id, amount, direction, timestamp, note)
+            },
             onDelete = { vm.delete(live.id); detailFor = null },
             onDismiss = { detailFor = null },
         )
@@ -174,19 +178,4 @@ private fun TxnRow(txn: TransactionEntity, category: Category?, onClick: () -> U
             color = if (debit) MoneyTheme.direction.debit else MoneyTheme.direction.credit,
         )
     }
-}
-
-private fun demoTransactions(): List<TransactionEntity> {
-    val zone = ZoneId.systemDefault()
-    fun daysAgo(days: Long, hourOffset: Long = 0): Long =
-        LocalDateTime.now().minusDays(days).minusHours(hourOffset).atZone(zone).toInstant().toEpochMilli()
-
-    return listOf(
-        TransactionEntity(amount = 482.0, direction = Direction.DEBIT, counterparty = "Zomato order", sourceApp = "demo", timestamp = daysAgo(0), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 1250.0, direction = Direction.CREDIT, counterparty = "Received from Rohan", sourceApp = "demo", timestamp = daysAgo(0, 2), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 734.0, direction = Direction.DEBIT, counterparty = "Blinkit groceries", sourceApp = "demo", timestamp = daysAgo(1), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 299.0, direction = Direction.DEBIT, counterparty = "Spotify Subscription", sourceApp = "demo", timestamp = daysAgo(2), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 2200.0, direction = Direction.CREDIT, counterparty = "Salary advance", sourceApp = "demo", timestamp = daysAgo(3), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 650.0, direction = Direction.DEBIT, counterparty = "Sent to Aman", sourceApp = "demo", timestamp = daysAgo(4), rawNotificationText = "Demo transaction"),
-    )
 }

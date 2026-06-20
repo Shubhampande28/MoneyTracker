@@ -21,4 +21,7 @@ interface BudgetDao {
 
     @Query("SELECT * FROM budgets")
     suspend fun getAll(): List<Budget>
+
+    @Query("DELETE FROM budgets")
+    suspend fun clear()
 }

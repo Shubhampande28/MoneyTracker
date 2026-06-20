@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material3.Icon
@@ -63,9 +62,7 @@ import com.moneytracker.ui.theme.FlowNavy
 import com.moneytracker.ui.theme.FlowNavy2
 import com.moneytracker.ui.theme.MoneyTheme
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.YearMonth
-import java.time.ZoneId
 
 @Composable
 fun HomeScreen(
@@ -91,12 +88,7 @@ fun HomeScreen(
         val weekStart = LocalDate.now().minusDays(6)
         debits.filter { !epochToLocalDate(it.timestamp).isBefore(weekStart) }.sumOf { it.amount }
     }
-    val demoTransactions = remember { homeDemoTransactions() }
-    val displayTransactions = if (transactions.isEmpty()) demoTransactions else transactions
-    val displaySpend = if (transactions.isEmpty()) demoTransactions.filter { it.direction == Direction.DEBIT }.sumOf { it.amount } else spend
-    val displayReceived = if (transactions.isEmpty()) demoTransactions.filter { it.direction == Direction.CREDIT }.sumOf { it.amount } else received
-    val displayWeeklySpend = if (transactions.isEmpty()) demoTransactions.filter { it.direction == Direction.DEBIT }.take(4).sumOf { it.amount } else weeklySpend
-    val recent = remember(displayTransactions) { displayTransactions.sortedByDescending { it.timestamp }.take(3) }
+    val recent = remember(transactions) { transactions.sortedByDescending { it.timestamp }.take(3) }
     var showAddSheet by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -117,7 +109,7 @@ fun HomeScreen(
             Spacer(Modifier.height(18.dp))
             Header(name = userName.orEmpty().ifBlank { "there" }, onProfile = onProfile)
             Spacer(Modifier.height(30.dp))
-            BalanceBlock(spend = displaySpend, received = displayReceived)
+            BalanceBlock(spend = spend, received = received)
             Spacer(Modifier.height(30.dp))
             QuickActions(
                 onSendMoney = onSendMoney,
@@ -128,7 +120,7 @@ fun HomeScreen(
             Spacer(Modifier.height(34.dp))
             TransactionsCard(recent, categoryById, onSeeTransactions)
             Spacer(Modifier.height(18.dp))
-            WeeklyCard(displayWeeklySpend)
+            WeeklyCard(weeklySpend)
             Spacer(Modifier.height(112.dp))
         }
     }
@@ -152,17 +144,11 @@ private fun Header(name: String, onProfile: () -> Unit) {
             Text("Welcome back,", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.62f))
             Text(name.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, color = Color.White)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Box(Modifier.align(Alignment.TopEnd).offset(x = (-8).dp, y = 8.dp).size(8.dp).clip(CircleShape).background(Color(0xFFFF5B6E)))
-            }
-            Box(
-                Modifier.size(46.dp).clip(CircleShape).background(Color.White).clickable(onClick = onProfile),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(name.firstOrNull()?.uppercase() ?: "M", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
+        Box(
+            Modifier.size(46.dp).clip(CircleShape).background(Color.White).clickable(onClick = onProfile),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(name.firstOrNull()?.uppercase() ?: "M", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -189,7 +175,7 @@ private fun QuickActions(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         ActionButton(Icons.Filled.Send, "Send", onSendMoney)
         ActionButton(Icons.Filled.CallReceived, "Receive", onReceiveMoney)
-        ActionButton(Icons.Filled.Subscriptions, "Subscriptions", onSubscriptions)
+        ActionButton(Icons.Filled.Subscriptions, "Subs", onSubscriptions)
         ActionButton(Icons.Filled.EditNote, "Add Manual", onAddManual)
     }
 }
@@ -271,16 +257,4 @@ private fun WeeklyCard(weeklySpend: Double) {
             Text("₹", color = FlowIncome, style = MaterialTheme.typography.displayMedium, textAlign = TextAlign.Center)
         }
     }
-}
-
-private fun homeDemoTransactions(): List<TransactionEntity> {
-    val zone = ZoneId.systemDefault()
-    fun daysAgo(days: Long): Long = LocalDateTime.now().minusDays(days).atZone(zone).toInstant().toEpochMilli()
-    return listOf(
-        TransactionEntity(amount = 482.0, direction = Direction.DEBIT, counterparty = "Zomato order", sourceApp = "demo", timestamp = daysAgo(0), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 1250.0, direction = Direction.CREDIT, counterparty = "Received from Rohan", sourceApp = "demo", timestamp = daysAgo(1), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 299.0, direction = Direction.DEBIT, counterparty = "Spotify Subscription", sourceApp = "demo", timestamp = daysAgo(2), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 734.0, direction = Direction.DEBIT, counterparty = "Blinkit groceries", sourceApp = "demo", timestamp = daysAgo(3), rawNotificationText = "Demo transaction"),
-        TransactionEntity(amount = 650.0, direction = Direction.DEBIT, counterparty = "Sent to Aman", sourceApp = "demo", timestamp = daysAgo(4), rawNotificationText = "Demo transaction"),
-    )
 }
