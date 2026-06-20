@@ -40,7 +40,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -66,6 +68,7 @@ import androidx.navigation.compose.rememberNavController
 import com.moneytracker.data.PreferencesRepository
 import com.moneytracker.data.ThemeMode
 import com.moneytracker.data.entity.Direction
+import com.moneytracker.ui.NotificationSetupScreen
 import com.moneytracker.ui.OnboardingScreen
 import com.moneytracker.ui.SplashScreen
 import com.moneytracker.ui.analytics.AnalyticsScreen
@@ -137,7 +140,15 @@ private fun AppRoot(activity: FragmentActivity, lockEnabled: Boolean) {
         }
     }
 
-    if (hasAccess) MainScaffold() else OnboardingScreen()
+    val prefs = remember { PreferencesRepository(context) }
+    val setupDone by prefs.notificationSetupDone.collectAsState(initial = true)
+    val scope = rememberCoroutineScope()
+
+    when {
+        !hasAccess -> OnboardingScreen()
+        !setupDone -> NotificationSetupScreen(onContinue = { scope.launch { prefs.setNotificationSetupDone(true) } })
+        else -> MainScaffold()
+    }
 }
 
 @Composable

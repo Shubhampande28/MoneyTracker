@@ -24,6 +24,19 @@
         android:name="android.permission.ACCESS_NETWORK_STATE"
         tools:node="remove" />
 
+    <!--
+      Package visibility (Android 11+): lets the app see which launchable apps are installed so
+      the first-run setup can show "turn on notifications" only for the payment apps you actually
+      have. This is LOCAL visibility only — it grants no network access (the app still holds no
+      INTERNET permission), so nothing can leave the device.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".MoneyTrackerApp"
         android:allowBackup="false"

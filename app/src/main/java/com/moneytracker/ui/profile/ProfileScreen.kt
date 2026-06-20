@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.AlertDialog
@@ -120,6 +121,9 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
             SettingRow(Icons.Filled.Category, "Budget Categories", "Customize from the Budget tab")
             SettingRow(Icons.Filled.Notifications, "Notification Capture", if (accessGranted) "Enabled for supported apps" else "Permission needed") {
                 context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+            SettingRow(Icons.Filled.NotificationsActive, "Payment App Alerts", "Make sure your apps can notify") {
+                settings.rerunNotificationSetup()
             }
         }
         Spacer(Modifier.height(18.dp))

@@ -20,6 +20,7 @@ class PreferencesRepository(private val context: Context) {
     private val lockKey = booleanPreferencesKey("app_lock_enabled")
     private val nameKey = stringPreferencesKey("user_name")
     private val monthlyBudgetKey = doublePreferencesKey("monthly_budget")
+    private val notifSetupKey = booleanPreferencesKey("notif_setup_done")
 
     /** Empty string until the user sets their name. */
     val userName: Flow<String> = context.dataStore.data.map { it[nameKey] ?: "" }
@@ -50,5 +51,12 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit {
             if (amount > 0.0) it[monthlyBudgetKey] = amount else it.remove(monthlyBudgetKey)
         }
+    }
+
+    /** Whether the one-time "turn on your payment apps' notifications" step has been completed. */
+    val notificationSetupDone: Flow<Boolean> = context.dataStore.data.map { it[notifSetupKey] ?: false }
+
+    suspend fun setNotificationSetupDone(done: Boolean) {
+        context.dataStore.edit { it[notifSetupKey] = done }
     }
 }

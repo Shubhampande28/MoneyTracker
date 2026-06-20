@@ -53,6 +53,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefs.setThemeMode(mode) }
     fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setAppLockEnabled(enabled) }
 
+    /** Re-show the one-time "turn on payment app notifications" setup screen. */
+    fun rerunNotificationSetup() = viewModelScope.launch { prefs.setNotificationSetupDone(false) }
+
     fun setEnabled(packageName: String, enabled: Boolean) =
         viewModelScope.launch { repo.setAppEnabled(packageName, enabled) }
 
