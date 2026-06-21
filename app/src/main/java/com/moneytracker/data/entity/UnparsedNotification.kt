@@ -29,4 +29,11 @@ data class UnparsedNotification(
 
     /** True once the user has reviewed/dismissed it; hidden from the Review list. */
     val dismissed: Boolean = false,
+
+    /**
+     * The system notification key (StatusBarNotification.key) this row was captured from, if any.
+     * Used to dedupe when the listener replays still-posted notifications on reconnect/backfill.
+     */
+    @ColumnInfo(name = "notification_key")
+    val notificationKey: String? = null,
 )

@@ -32,6 +32,10 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE source_app = :sourceApp AND raw_notification_text = :rawText AND timestamp = :timestamp")
     suspend fun countDuplicate(sourceApp: String, rawText: String, timestamp: Long): Int
 
+    /** True if a transaction was already captured from this exact notification key. */
+    @Query("SELECT EXISTS(SELECT 1 FROM transactions WHERE notification_key = :key)")
+    suspend fun existsByNotificationKey(key: String): Boolean
+
     @Query("SELECT * FROM transactions ORDER BY timestamp DESC")
     fun observeAll(): Flow<List<TransactionEntity>>
 

@@ -29,7 +29,7 @@ import com.moneytracker.data.entity.UnparsedNotification
         MerchantRule::class,
         Budget::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -62,8 +62,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v4 → v5: adds the nullable `notification_key` column to both captured tables so the
+         * listener can dedupe notifications it replays on reconnect/backfill.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE transactions ADD COLUMN notification_key TEXT")
+                db.execSQL("ALTER TABLE unparsed_notifications ADD COLUMN notification_key TEXT")
+            }
+        }
+
         /** All migrations, in order. Kept in one place so [build] and tests stay in sync. */
-        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_3_4)
+        val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_3_4, MIGRATION_4_5)
 
         private fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "moneytracker.db")

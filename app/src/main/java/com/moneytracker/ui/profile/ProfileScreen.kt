@@ -1,6 +1,9 @@
 package com.moneytracker.ui.profile
 
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
@@ -48,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +68,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.moneytracker.ui.home.HomeViewModel
 import com.moneytracker.ui.settings.SettingsViewModel
@@ -96,7 +104,20 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
         }
     }
 
-    val accessGranted = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+    // Re-check capture health every time the screen resumes (e.g. after returning from Settings).
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var accessGranted by remember { mutableStateOf(isListenerEnabled(context)) }
+    var batteryExempt by remember { mutableStateOf(isBatteryExempt(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                accessGranted = isListenerEnabled(context)
+                batteryExempt = isBatteryExempt(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val since = remember(transactions) {
         transactions.minOfOrNull { it.timestamp }?.let {
             Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(sinceFmt)
@@ -124,6 +145,25 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
             }
             SettingRow(Icons.Filled.NotificationsActive, "Payment App Alerts", "Make sure your apps can notify") {
                 settings.rerunNotificationSetup()
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Section("Background activity") {
+            Row(Modifier.fillMaxWidth().padding(vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(Icons.Filled.BatterySaver)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Run in background", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        if (batteryExempt) "Allowed — capture won't be delayed" else "Restricted — payments may be delayed",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (batteryExempt) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (batteryExempt) {
+                    Text("On", style = MaterialTheme.typography.labelLarge, color = FlowPrimary)
+                } else {
+                    TextButton(onClick = { requestBatteryExemption(context) }) { Text("Allow") }
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -295,5 +335,24 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onCli
 private fun IconBubble(icon: ImageVector) {
     Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFFEAF1FF)), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = FlowPrimary, modifier = Modifier.size(17.dp))
+    }
+}
+
+private fun isListenerEnabled(context: Context): Boolean =
+    NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+private fun isBatteryExempt(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+    return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(true)
+}
+
+private fun requestBatteryExemption(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")),
+        )
+    }.onFailure {
+        runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            .onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS)) }
     }
 }

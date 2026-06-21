@@ -49,4 +49,11 @@ data class TransactionEntity(
     /** Optional free-text note the user can attach when editing a transaction. */
     @ColumnInfo(name = "note")
     val note: String? = null,
+
+    /**
+     * The system notification key (StatusBarNotification.key) this row was captured from, if any.
+     * Used to dedupe when the listener replays still-posted notifications on reconnect/backfill.
+     */
+    @ColumnInfo(name = "notification_key")
+    val notificationKey: String? = null,
 )

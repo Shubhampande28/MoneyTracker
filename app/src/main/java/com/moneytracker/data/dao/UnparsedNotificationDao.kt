@@ -15,6 +15,10 @@ interface UnparsedNotificationDao {
     @Query("SELECT COUNT(*) FROM unparsed_notifications WHERE source_app = :sourceApp AND raw_text = :rawText AND timestamp = :timestamp")
     suspend fun countDuplicate(sourceApp: String, rawText: String, timestamp: Long): Int
 
+    /** True if an unparsed row was already captured from this exact notification key. */
+    @Query("SELECT EXISTS(SELECT 1 FROM unparsed_notifications WHERE notification_key = :key)")
+    suspend fun existsByNotificationKey(key: String): Boolean
+
     /** Active (not yet reviewed) items, newest first — drives the Review screen. */
     @Query("SELECT * FROM unparsed_notifications WHERE dismissed = 0 ORDER BY timestamp DESC")
     fun observeActive(): Flow<List<UnparsedNotification>>

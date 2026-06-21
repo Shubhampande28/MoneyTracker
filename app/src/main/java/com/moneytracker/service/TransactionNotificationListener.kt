@@ -1,6 +1,7 @@
 package com.moneytracker.service
 
 import android.app.Notification
+import android.content.ComponentName
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -40,7 +41,12 @@ class TransactionNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        Log.d(TAG, "Notification listener disconnected")
+        Log.d(TAG, "Notification listener disconnected — requesting rebind")
+        // The system sometimes unbinds the listener (low memory, app update, etc.). Ask it to
+        // rebind so capture resumes automatically instead of silently staying dead.
+        runCatching {
+            requestRebind(ComponentName(applicationContext, TransactionNotificationListener::class.java))
+        }.onFailure { Log.w(TAG, "requestRebind failed", it) }
     }
 
     override fun onDestroy() {
@@ -61,6 +67,7 @@ class TransactionNotificationListener : NotificationListenerService() {
 
         val combined = listOf(title, text).filter { it.isNotEmpty() }.joinToString(" - ")
         val postTime = if (sbn.postTime > 0) sbn.postTime else System.currentTimeMillis()
+        val notificationKey = sbn.key
 
         scope.launch {
             val enabled = db.monitoredAppDao().enabledPackageNames()
@@ -74,11 +81,11 @@ class TransactionNotificationListener : NotificationListenerService() {
                     Log.d(TAG, "Ignored OTP/verification notification from $packageName")
                 }
 
-                is ParseResult.Parsed -> insertParsedIfNew(packageName, combined, postTime, result, reason)
+                is ParseResult.Parsed -> insertParsedIfNew(packageName, combined, postTime, notificationKey, result, reason)
 
                 is ParseResult.Unparsed -> {
                     if (amountHint.containsMatchIn(combined)) {
-                        insertUnparsedIfNew(packageName, combined, postTime, result.reason, reason)
+                        insertUnparsedIfNew(packageName, combined, postTime, notificationKey, result.reason, reason)
                     } else {
                         Log.d(TAG, "Ignored non-financial notification from $packageName")
                     }
@@ -91,9 +98,15 @@ class TransactionNotificationListener : NotificationListenerService() {
         packageName: String,
         rawText: String,
         postTime: Long,
+        notificationKey: String?,
         result: ParseResult.Parsed,
         reason: String,
     ) {
+        // Dedupe replays of a still-posted notification (backfill on reconnect) by its stable key.
+        if (notificationKey != null && db.transactionDao().existsByNotificationKey(notificationKey)) {
+            Log.d(TAG, "Skipped already-captured notification key from $packageName ($reason)")
+            return
+        }
         if (db.transactionDao().countDuplicate(packageName, rawText, postTime) > 0) {
             Log.d(TAG, "Skipped duplicate parsed notification from $packageName ($reason)")
             return
@@ -113,6 +126,7 @@ class TransactionNotificationListener : NotificationListenerService() {
                 accountHint = t.accountHint,
                 timestamp = postTime,
                 rawNotificationText = rawText,
+                notificationKey = notificationKey,
             )
         )
         Log.d(TAG, "Parsed ${t.direction} ${t.amount} ${t.counterparty} ($packageName, $reason)")
@@ -122,9 +136,14 @@ class TransactionNotificationListener : NotificationListenerService() {
         packageName: String,
         rawText: String,
         postTime: Long,
+        notificationKey: String?,
         reasonText: String,
         reason: String,
     ) {
+        if (notificationKey != null && db.unparsedNotificationDao().existsByNotificationKey(notificationKey)) {
+            Log.d(TAG, "Skipped already-captured unparsed key from $packageName ($reason)")
+            return
+        }
         if (db.unparsedNotificationDao().countDuplicate(packageName, rawText, postTime) > 0) {
             Log.d(TAG, "Skipped duplicate unparsed notification from $packageName ($reason)")
             return
@@ -135,6 +154,7 @@ class TransactionNotificationListener : NotificationListenerService() {
                 sourceApp = packageName,
                 rawText = rawText,
                 timestamp = postTime,
+                notificationKey = notificationKey,
             )
         )
         Log.d(TAG, "Unparsed financial ($reasonText) from $packageName ($reason): $rawText")
