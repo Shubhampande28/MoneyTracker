@@ -8,11 +8,6 @@ import android.util.Log
 import com.moneytracker.BuildConfig
 import com.moneytracker.data.AppDatabase
 import com.moneytracker.data.DefaultData
-import com.moneytracker.data.entity.TransactionEntity
-import com.moneytracker.data.entity.UnparsedNotification
-import com.moneytracker.parser.MerchantCategorizer
-import com.moneytracker.parser.ParseResult
-import com.moneytracker.parser.TransactionParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -65,7 +60,6 @@ class TransactionNotificationListener : NotificationListenerService() {
             ?.toString()?.trim().orEmpty()
         if (title.isEmpty() && text.isEmpty()) return
 
-        val combined = listOf(title, text).filter { it.isNotEmpty() }.joinToString(" - ")
         val postTime = if (sbn.postTime > 0) sbn.postTime else System.currentTimeMillis()
         val notificationKey = sbn.key
 
@@ -75,95 +69,20 @@ class TransactionNotificationListener : NotificationListenerService() {
                 Log.d(TAG, "Skipping notification from disabled app $packageName")
                 return@launch
             }
-
-            when (val result = TransactionParser.parse(packageName, title, text)) {
-                is ParseResult.Otp -> {
-                    Log.d(TAG, "Ignored OTP/verification notification from $packageName")
-                }
-
-                is ParseResult.Parsed -> insertParsedIfNew(packageName, combined, postTime, notificationKey, result, reason)
-
-                is ParseResult.Unparsed -> {
-                    if (amountHint.containsMatchIn(combined)) {
-                        insertUnparsedIfNew(packageName, combined, postTime, notificationKey, result.reason, reason)
-                    } else {
-                        Log.d(TAG, "Ignored non-financial notification from $packageName")
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun insertParsedIfNew(
-        packageName: String,
-        rawText: String,
-        postTime: Long,
-        notificationKey: String?,
-        result: ParseResult.Parsed,
-        reason: String,
-    ) {
-        // Dedupe replays of a still-posted notification (backfill on reconnect) by its stable key.
-        if (notificationKey != null && db.transactionDao().existsByNotificationKey(notificationKey)) {
-            Log.d(TAG, "Skipped already-captured notification key from $packageName ($reason)")
-            return
-        }
-        if (db.transactionDao().countDuplicate(packageName, rawText, postTime) > 0) {
-            Log.d(TAG, "Skipped duplicate parsed notification from $packageName ($reason)")
-            return
-        }
-
-        val t = result.transaction
-        val autoCategory = db.merchantRuleDao().categoryFor(t.counterparty)
-            ?: MerchantCategorizer.categoryNameFor(t.counterparty)?.let { db.categoryDao().idByName(it) }
-
-        db.transactionDao().insert(
-            TransactionEntity(
-                amount = t.amount,
-                direction = t.direction,
-                counterparty = t.counterparty,
-                categoryId = autoCategory,
-                sourceApp = packageName,
-                accountHint = t.accountHint,
+            TransactionCapture.capture(
+                db = db,
+                source = packageName,
+                title = title,
+                body = text,
                 timestamp = postTime,
-                rawNotificationText = rawText,
-                notificationKey = notificationKey,
+                dedupeKey = notificationKey,
+                reason = reason,
             )
-        )
-        Log.d(TAG, "Parsed ${t.direction} ${t.amount} ${t.counterparty} ($packageName, $reason)")
-    }
-
-    private suspend fun insertUnparsedIfNew(
-        packageName: String,
-        rawText: String,
-        postTime: Long,
-        notificationKey: String?,
-        reasonText: String,
-        reason: String,
-    ) {
-        if (notificationKey != null && db.unparsedNotificationDao().existsByNotificationKey(notificationKey)) {
-            Log.d(TAG, "Skipped already-captured unparsed key from $packageName ($reason)")
-            return
         }
-        if (db.unparsedNotificationDao().countDuplicate(packageName, rawText, postTime) > 0) {
-            Log.d(TAG, "Skipped duplicate unparsed notification from $packageName ($reason)")
-            return
-        }
-
-        db.unparsedNotificationDao().insert(
-            UnparsedNotification(
-                sourceApp = packageName,
-                rawText = rawText,
-                timestamp = postTime,
-                notificationKey = notificationKey,
-            )
-        )
-        Log.d(TAG, "Unparsed financial ($reasonText) from $packageName ($reason): $rawText")
     }
 
     companion object {
         private const val TAG = "MoneyTrackerNLS"
-
-        private val amountHint = Regex("""(?:₹|â‚¹|Ã¢â€šÂ¹|\brs\.?|\binr)\s?\d""", RegexOption.IGNORE_CASE)
 
         private val debugTestPackages: Set<String> =
             if (BuildConfig.DEBUG) setOf("com.android.shell") else emptySet()

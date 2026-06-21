@@ -1,7 +1,9 @@
 package com.moneytracker.ui.profile
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -68,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -108,15 +112,29 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
     val lifecycleOwner = LocalLifecycleOwner.current
     var accessGranted by remember { mutableStateOf(isListenerEnabled(context)) }
     var batteryExempt by remember { mutableStateOf(isBatteryExempt(context)) }
+    var smsGranted by remember { mutableStateOf(isSmsGranted(context)) }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 accessGranted = isListenerEnabled(context)
                 batteryExempt = isBatteryExempt(context)
+                smsGranted = isSmsGranted(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun scanSms() = settings.scanSmsInbox { n ->
+        Toast.makeText(
+            context,
+            if (n == 0) "No new transactions found in recent SMS" else "Imported $n transaction(s) from SMS ✅",
+            Toast.LENGTH_LONG,
+        ).show()
+    }
+    val smsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        smsGranted = result[Manifest.permission.READ_SMS] == true
+        if (smsGranted) scanSms()
     }
     val since = remember(transactions) {
         transactions.minOfOrNull { it.timestamp }?.let {
@@ -145,6 +163,14 @@ fun ProfileScreen(home: HomeViewModel = viewModel(), settings: SettingsViewModel
             }
             SettingRow(Icons.Filled.NotificationsActive, "Payment App Alerts", "Make sure your apps can notify") {
                 settings.rerunNotificationSetup()
+            }
+            SettingRow(
+                Icons.Filled.Sms,
+                "SMS Capture",
+                if (smsGranted) "On — tap to import recent bank SMS" else "Read bank & UPI payment texts",
+            ) {
+                if (smsGranted) scanSms()
+                else smsPermissionLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS))
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -340,6 +366,9 @@ private fun IconBubble(icon: ImageVector) {
 
 private fun isListenerEnabled(context: Context): Boolean =
     NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+private fun isSmsGranted(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
 
 private fun isBatteryExempt(context: Context): Boolean {
     val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true

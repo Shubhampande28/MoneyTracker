@@ -21,6 +21,17 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <!--
+      SMS capture: many banks/UPI apps confirm a payment by SMS even when their app notification
+      is off, so reading bank/UPI texts is the most reliable capture channel in India. RECEIVE_SMS
+      catches new texts live; READ_SMS lets the user import recent texts already in the inbox. SMS
+      is parsed and stored LOCALLY by the same on-device parser — it never leaves the device (the
+      app still holds no INTERNET permission). These are runtime permissions the user grants
+      explicitly, and capture works fine without them (notifications still apply).
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+
+    <!--
       WorkManager (used only for the on-device weekly spend nudge) transitively declares
       ACCESS_NETWORK_STATE so it can support network-constrained jobs. We never use network
       constraints, so we strip it here to keep the "no network" guarantee structurally true:
@@ -79,6 +90,20 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!--
+          Receives incoming bank/UPI SMS. Exported + protected by BROADCAST_SMS (held by the
+          system) so only the OS can deliver SMS_RECEIVED. Fires only when the user has granted
+          RECEIVE_SMS; messages are parsed and stored on-device.
+        -->
+        <receiver
+            android:name=".service.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
 
         <!--
           The NotificationListenerService. The system binds to it only after the user

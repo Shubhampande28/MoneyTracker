@@ -12,6 +12,7 @@ import com.moneytracker.data.ThemeMode
 import com.moneytracker.data.entity.Budget
 import com.moneytracker.data.entity.Category
 import com.moneytracker.data.entity.MonitoredAppEntity
+import com.moneytracker.service.SmsBackfill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,6 +56,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-show the one-time "turn on payment app notifications" setup screen. */
     fun rerunNotificationSetup() = viewModelScope.launch { prefs.setNotificationSetupDone(false) }
+
+    /** Import recent bank/UPI SMS from the inbox; reports how many new transactions were added. */
+    fun scanSmsInbox(onDone: (Int) -> Unit) = viewModelScope.launch {
+        val inserted = withContext(Dispatchers.IO) { SmsBackfill.scan(getApplication()) }
+        onDone(inserted)
+    }
 
     fun setEnabled(packageName: String, enabled: Boolean) =
         viewModelScope.launch { repo.setAppEnabled(packageName, enabled) }
